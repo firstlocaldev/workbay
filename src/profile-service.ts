@@ -14,6 +14,7 @@ import type { ProfileStore } from './profile-store.ts';
 import { parseProxy } from './proxy.ts';
 import type { ProxyProbe, ProxyProbeResult } from './proxy-probe.ts';
 import type { SharedFilesDisc } from './shared-files.ts';
+import type { StartLock } from './start-lock.ts';
 import type { ShortcutManager } from './shortcut.ts';
 import type { TemplateImporter } from './template-import.ts';
 import type { TemplateBuilder, TemplateChoice } from './template.ts';
@@ -46,6 +47,8 @@ export interface ServiceDeps {
   /** Скачивание ISO Windows 10 с сайта Microsoft (кнопка «Скачать с сайта Microsoft»). */
   windowsIso?: Pick<WindowsIsoSource, 'download' | 'existing'>;
   detectHost: () => Promise<HostInfo>;
+  /** Замок «профиль уже запускается» (нет — повторный запуск не отсекается по замку). */
+  startLock?: Pick<StartLock, 'acquire'>;
   /** Папка ВМ по умолчанию (в папке данных): для профилей без выбранного диска. */
   vmsFolder: string;
   /** Локальные несъёмные диски и их свободное место. */
@@ -134,6 +137,11 @@ export class ProfileService {
 
   get warnings(): readonly string[] {
     return this.deps.vbox.environment.warnings;
+  }
+
+  /** Windows работает поверх Hyper-V (окно предложит его выключить). */
+  get hyperV(): boolean {
+    return this.deps.vbox.environment.hyperV === true;
   }
 
   async list(): Promise<ProfileSummary[]> {
@@ -356,6 +364,19 @@ export class ProfileService {
   /** Проверка сети профиля → шлюз без окна (ждём готовности) → профиль в окне. Прокси на старте не проверяется. */
   async start(profile: Profile): Promise<string> {
     const { vmName } = profilePaths('.', profile.id);
+    const alreadyStarted = `Профиль «${profile.name}» уже запущен.`;
+    // Повторный запуск (двойной клик, кнопка и ярлык одновременно) ничего не перезапускает.
+    if ((await this.deps.vbox.listRunningVmNames()).includes(vmName)) return alreadyStarted;
+    const release = await this.deps.startLock?.acquire(profile.id);
+    if (release === null) return `Профиль «${profile.name}» уже запускается.`;
+    try {
+      return await this.startUnlocked(profile, vmName);
+    } finally {
+      await release?.();
+    }
+  }
+
+  private async startUnlocked(profile: Profile, vmName: string): Promise<string> {
     this.sayWarnings();
     await this.deps.gateway.purgeSeeds();
     await this.deps.vbox.applyProfileWindow(profile);

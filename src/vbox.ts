@@ -14,6 +14,7 @@ import {
   cloneFromTemplateArgs,
   closeDvdMediumArgs,
   detachGatewaySeedArgs,
+  discardStateArgs,
   importedTemplateSettingsArgs,
   importTemplateArgs,
   disableSerialPortArgs,
@@ -341,6 +342,11 @@ export class VBoxOrchestrator {
 
   async stop(vmName: string, mode: StopMode): Promise<void> {
     await this.runner.run(stopVmArgs(vmName, mode));
+  }
+
+  /** ВМ в состоянии saved → выключена (память теряется). Для шлюза: ему нечего хранить. */
+  async discardSavedState(vmName: string): Promise<void> {
+    await this.runner.run(discardStateArgs(vmName));
   }
 
   /** Сброс профиля = откат на снимок «clean»; отпечатки те же (они в снимке). */

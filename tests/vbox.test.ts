@@ -103,6 +103,14 @@ test('старт: gui и headless; запущенная ВМ второй раз
   assert.equal(running.calls.filter((c) => c[0] === 'startvm').length, 0);
 });
 
+test('discardSavedState: discardstate по безопасному имени ВМ', async () => {
+  const fake = new FakeVBoxRunner();
+  const o = orchestrator(fake);
+  await o.discardSavedState('workbay-gw-a');
+  assert.deepEqual(fake.calls, [['discardstate', 'workbay-gw-a']]);
+  await assert.rejects(o.discardSavedState('--bad'), ProfileError);
+});
+
 test('остановка: savestate и poweroff', async () => {
   const fake = new FakeVBoxRunner();
   const o = orchestrator(fake);

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getAsset, isSea } from 'node:sea';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_WALLPAPER_ASSET } from './constants.ts';
 import type { ShortcutLauncher } from './shortcut.ts';
 
 /**
@@ -29,6 +31,15 @@ export function appLauncher(): ShortcutLauncher {
 /** Чтение файла страницы окна из вложений exe. */
 export async function readUiAssetFromExe(file: string): Promise<Buffer> {
   return Buffer.from(getAsset(`${UI_ASSET_PREFIX}${file}`));
+}
+
+/** Обои «река» из состава программы; нет файла — undefined (будут стандартные обои Windows). */
+export async function readBundledWallpaper(): Promise<Buffer | undefined> {
+  try {
+    return IS_EXE ? await readUiAssetFromExe(DEFAULT_WALLPAPER_ASSET) : await readFile(path.join(UI_DIR as string, DEFAULT_WALLPAPER_ASSET));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Версия программы из package.json (в exe он лежит среди вложений; нет или не похоже на версию — пустая строка). */

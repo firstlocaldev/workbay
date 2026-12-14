@@ -8,12 +8,14 @@ import { AppServer, TOKEN_QUERY } from './app-server.ts';
 import { createAppShortcut, hiddenProfileLauncher } from './app-shortcut.ts';
 import { openAppWindow, openInBrowser, pickFolderPath, pickImageFile, pickIsoFile } from './app-window.ts';
 import { ProfileError } from './errors.ts';
+import { HyperVSwitch } from './hyperv.ts';
 import { findNearbyImages } from './nearby-image.ts';
 import { resolveHomeDir } from './paths.ts';
 import { ProxyCheckHistory } from './proxy-checks.ts';
 import { createServiceDeps, createVBoxInstaller } from './real-deps.ts';
 import { CLI_PATH, IS_EXE, UI_DIR, readAppVersion, readUiAssetFromExe } from './runtime.ts';
 import { ShortcutManager, resolveDesktopDir } from './shortcut.ts';
+import { runElevated } from './virtualbox-installer.ts';
 
 /** Окно закрыто и никто ничего не спрашивает столько мс — приложение выходит само (если нет долгой операции). */
 export const IDLE_EXIT_MS = 5 * 60_000;
@@ -64,6 +66,7 @@ async function runApp(openWindow: boolean, print: Print): Promise<void> {
     pickFolder: pickFolderPath,
     pickImage: pickImageFile,
     installVirtualBox: (say) => createVBoxInstaller(say).install(),
+    disableHyperV: () => new HyperVSwitch(runElevated).turnOff(),
     version: readAppVersion(),
     openExternal: openInBrowser,
     findNearbyImages: () => (IS_EXE ? findNearbyImages(path.dirname(process.execPath)) : Promise.resolve([])),

@@ -106,6 +106,8 @@ export const INSTALLER_DOWNLOAD_ATTEMPTS = 3;
 export const INSTALLER_USER_AGENT = 'curl/8.5.0';
 /** Обои по умолчанию: файл с одним из этих имён в папке данных. */
 export const WALLPAPER_FILE_NAMES = ['wallpaper.jpg', 'wallpaper.png'] as const;
+/** Обои «река» в составе программы (папка ui, в exe — среди вложений): по умолчанию, пока человек не положил свой wallpaper.jpg. */
+export const DEFAULT_WALLPAPER_ASSET = 'wallpaper-river.jpg';
 export const WALLPAPER_MAX_BYTES = 20 * 1024 * 1024;
 
 /** Курсоры по умолчанию: папка cursors в папке данных (файлы .cur/.ani и scheme.txt со строками «Ключ=ИмяФайла»). */
@@ -193,6 +195,9 @@ export const GATEWAY_CACHE_DIR_NAME = 'gateway-cache';
 /** Ждём WORKBAY-GW-READY (шлюз готов ~25 с после старта). */
 export const GATEWAY_READY_TIMEOUT_MS = 90_000;
 export const GATEWAY_POLL_INTERVAL_MS = 1_000;
+/** Замок «профиль уже запускается»: файл в папке профиля; старше этого срока (запуск завис или процесс убит) — не считается. */
+export const START_LOCK_FILE_NAME = 'start.lock';
+export const START_LOCK_STALE_MS = 5 * 60_000;
 export const GATEWAY_VM_STATE_CHECK_EVERY_POLLS = 5;
 /** Из лога COM1 читаем только хвост и показываем только несколько строк. */
 export const GATEWAY_LOG_TAIL_BYTES = 64 * 1024;

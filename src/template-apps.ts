@@ -58,6 +58,8 @@ export interface TemplateApp {
   startMenuName?: string;
   /** Ярлык на рабочем столе всех пользователей: имя без .lnk. */
   desktopShortcut?: string;
+  /** Аргументы командной строки в ярлыках программы (рабочий стол, «Пуск», панель задач). */
+  shortcutArguments?: string;
   /**
    * Установщик кладёт программу в папку текущего пользователя (а у шаблона пользователь временный): папка переносится в общее место,
    * всем пользователям даётся право изменения — иначе самообновление программы не сможет записать файлы.
@@ -95,6 +97,8 @@ export const TEMPLATE_APPS: readonly TemplateApp[] = [
     installedPaths: ['%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe'],
     desktopShortcut: 'Google Chrome',
     startMenuName: 'Google Chrome',
+    // Экран выбора поисковика (при IP из ЕС) политика не всегда прячет — флаг в ярлыке надёжнее.
+    shortcutArguments: '--disable-search-engine-choice-screen',
   },
   {
     id: 'telegram',

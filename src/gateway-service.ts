@@ -37,7 +37,7 @@ export interface GatewayService {
 }
 
 export interface GatewayServiceDeps {
-  vbox: Pick<VBoxOrchestrator, 'createGatewayVm' | 'attachGatewaySeed' | 'detachGatewaySeed' | 'start' | 'stop' | 'getVmInfo'>;
+  vbox: Pick<VBoxOrchestrator, 'createGatewayVm' | 'attachGatewaySeed' | 'detachGatewaySeed' | 'start' | 'stop' | 'getVmInfo' | 'discardSavedState'>;
   /** Папка данных (WORKBAY_HOME). */
   home: string;
   /** Папка виртуальных машин. */
@@ -182,7 +182,10 @@ export class VBoxGatewayService implements GatewayService {
     const paths = profilePaths(this.deps.home, profile.id);
     // Остатки прерванного запуска (файл настроек с паролем) убираем в первую очередь — даже если шлюз уже работает.
     await this.purgeSeed(profile.id);
-    if ((await this.deps.vbox.getVmInfo(paths.gatewayVmName)).state === 'running') return;
+    const { state } = await this.deps.vbox.getVmInfo(paths.gatewayVmName);
+    if (state === 'running') return;
+    // У шлюза нет ничего ценного в памяти: «сохранённое» состояние не даёт менять диски, поэтому сбрасываем (старт — с нуля).
+    if (state === 'saved') await this.deps.vbox.discardSavedState(paths.gatewayVmName);
 
     this.deps.progress?.('Запускаю шлюз профиля…');
     // Старый лог: в нём мог остаться старый READY.

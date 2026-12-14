@@ -62,7 +62,7 @@ npm run build:exe
 ## Limitations
 
 - No shared clipboard (see above). Use "Paste text from clipboard" to type text into a profile. It works with English letters when the profile has an English layout. To move files, use the shared files feature.
-- VirtualBox only. No Hyper-V, VMware or other hypervisors. If Hyper-V is on, VirtualBox still works but slower.
+- VirtualBox only. No Hyper-V, VMware or other hypervisors. If Hyper-V is on, VirtualBox can run slowly; the window has a "Turn off Hyper-V" button (asks Windows for administrator permission, needs a restart).
 - The exe is unsigned, see SmartScreen above.
 - Windows 10 22H2 only for the template.
 - Isolation depends on VirtualBox and the gateway rules. It is not a guarantee against a determined attacker, and a proxy you do not trust can see your traffic.

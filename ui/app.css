@@ -37,6 +37,12 @@ body { min-height: 100vh; background: radial-gradient(1400px 800px at 50% 115%, 
 
 /* приборы-кольца: профили, память, ядра (кольцо и график — из реальных значений) */
 .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 4px 0 18px; }
+.gauge-l { letter-spacing: .06em; }
+
+/* экран «Нужна Windows»: одна кнопка, остальное — в «Настройках» */
+#tpl-settings { margin-top: 18px; }
+#tpl-settings summary { cursor: pointer; color: var(--text2); font-size: 14px; }
+#ready-found button, #hyperv-notice button { margin-left: 10px; }
 header .sub { margin: 10px 0 var(--s2); color: var(--text2); }
 h2 { margin: 0 0 10px; font: 600 20px/1.2 var(--font-hud); letter-spacing: .01em; }
 

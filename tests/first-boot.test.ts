@@ -156,7 +156,7 @@ function firstBootHarness(options: { stopAfterPolls?: number; startFails?: boole
   return { calls, written, vbox, options };
 }
 
-async function runFirstBoot(h: ReturnType<typeof firstBootHarness>, p: Profile) {
+async function runFirstBoot(h: ReturnType<typeof firstBootHarness>, p: Profile, extra: Partial<FirstBootDeps> = {}) {
   const home = await mkdtemp(path.join(root, 'fb-'));
   const paths = profilePaths(home, p.id);
   await mkdir(paths.dir, { recursive: true });
@@ -164,6 +164,7 @@ async function runFirstBoot(h: ReturnType<typeof firstBootHarness>, p: Profile) 
     vbox: h.vbox,
     home,
     pollIntervalMs: 2,
+    ...extra,
     ...(h.options.timeoutMs ? { timeoutMs: h.options.timeoutMs } : {}),
     writeIso: async (entries, out, label) => {
       h.written.push({ entries, out, label });
@@ -242,4 +243,17 @@ test('finalizeTemplate: установочные ISO извлекаются, COM
     'modifyvm workbay-template --uart1 off',
     'snapshot workbay-template take base',
   ]);
+});
+
+test('первый запуск: текущие обои кладутся на ISO рядом со скриптом, без обоев — ISO только с файлами ответов', async () => {
+  const withWall = firstBootHarness();
+  const run1 = await runFirstBoot(withWall, profile(), { wallpaper: async () => ({ isoName: 'wallpaper.jpg', content: Buffer.from('JPEG') }) });
+  await run1.run();
+  const entries = withWall.written[0]!.entries;
+  assert.deepEqual(entries.map((e) => e.path), ['Unattend.xml', 'workbay-first-boot.ps1', 'wallpaper.jpg']);
+  assert.match(String((entries[1] as { content: string }).content), /Join-Path \$PSScriptRoot 'wallpaper\.jpg'/);
+
+  const without = firstBootHarness();
+  await (await runFirstBoot(without, profile(), { wallpaper: async () => undefined })).run();
+  assert.deepEqual(without.written[0]!.entries.map((e) => e.path), ['Unattend.xml', 'workbay-first-boot.ps1']);
 });

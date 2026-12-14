@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { READY_IMAGE_TITLE } from './constants.ts';
+import { BUILD_PLAN } from './build-steps.ts';
 import { CREATE_PLAN } from './create-steps.ts';
 import { appCatalogView } from './template-apps.ts';
-import { TEMPLATE_PLAN } from './template-steps.ts';
+import { TEMPLATE_PLAN, TEMPLATE_STEPS } from './template-steps.ts';
+import { HYPERV_WARNING } from './vbox-environment.ts';
 import { JobRunner, type JobView } from './app-jobs.ts';
 import type { ProxyLineParts } from './proxy-line.ts';
-import { parseCreateInput, parseEmptyInput, parseIsoLanguageInput, parseExternalLinkInput, parseFilesInput, parseImageImportInput, parseImageInput, parseProbeInput, parseProfileAction, parseProxyLineInput, parseResourcesInput, parsePickInput, parseTemplateInput, type ProxyInput, type UiLang } from './app-input.ts';
+import { parseBuildInput, parseConfirmInput, parseCreateInput, parseEmptyInput, parseIsoLanguageInput, parseExternalLinkInput, parseFilesInput, parseImageImportInput, parseImageInput, parseProbeInput, parseProfileAction, parseProxyLineInput, parseResourcesInput, parsePickInput, parseTemplateInput, type ProxyInput, type UiLang } from './app-input.ts';
 import type { MemoryUsage, ProfileResources, ResourceLimits } from './host-resources.ts';
 import { ProfileError } from './errors.ts';
 import { DEFAULT_KEYBOARD_LAYOUT_IDS, KEYBOARD_LAYOUTS } from './keyboard-layouts.ts';
@@ -28,6 +30,8 @@ export interface AppControllerDeps {
   installVirtualBox: (progress: (line: string) => void) => Promise<string>;
   /** Файлы готового Windows (.ova/.zip) рядом с программой: полные пути; нет — пустой список. */
   findNearbyImages: () => Promise<string[]>;
+  /** Выключить Hyper-V (от администратора, после подтверждения в окне); итог — сообщение для человека. Нет — кнопка не работает. */
+  disableHyperV?: () => Promise<string>;
   /** Версия программы для подписи в окне (из package.json). */
   version?: string;
   /** Открыть адрес в браузере пользователя (только из белого списка brand.ts). */
@@ -81,6 +85,8 @@ export interface ResourcesView {
   warning: string | null;
 }
 
+export type HyperVNotice = 'none' | 'on' | 'restart';
+
 export interface AppState {
   /** Версия программы (подпись внизу окна). */
   version: string;
@@ -91,6 +97,8 @@ export interface AppState {
   /** Шаблон Windows подготовлен (нет — окно просит ISO). */
   template: boolean;
   warnings: string[];
+  /** Hyper-V: none — не мешает, on — включён (окно предлагает выключить), restart — выключен, нужна перезагрузка. */
+  hyperV: HyperVNotice;
   profiles: ProfileView[];
   resources?: ResourcesView;
   /** Образы от нового к старому; defaultImage — выбранный по умолчанию (самый новый). */
@@ -117,6 +125,7 @@ interface VboxSnapshot {
   at: number;
   template: boolean;
   warnings: string[];
+  hyperV: boolean;
   images: ImageView[];
   profiles: Awaited<ReturnType<ProfileService['list']>>;
   resources: ResourcesView;
@@ -133,6 +142,8 @@ export class AppController {
   private service: Promise<ProfileService> | undefined;
   private snapshot: VboxSnapshot | undefined;
   private readonly probes = new Map<string, { at: number; result: ProxyProbeResult }>();
+  /** Hyper-V уже выключен кнопкой, но компьютер ещё не перезагружен. */
+  private hyperVRestartPending = false;
 
   constructor(deps: AppControllerDeps) {
     this.deps = deps;
@@ -154,7 +165,7 @@ export class AppController {
       snapshot = await this.readSnapshot();
     } catch (error) {
       const message = error instanceof ProfileError ? error.message : 'VirtualBox недоступен. Проверьте, что он установлен и работает.';
-      return { fatal: message, fatalCode: error instanceof ProfileError ? error.code : 'unexpected', template: false, warnings: [], images: [], defaultImage: null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles: [], ...base };
+      return { fatal: message, fatalCode: error instanceof ProfileError ? error.code : 'unexpected', template: false, warnings: [], hyperV: 'none', images: [], defaultImage: null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles: [], ...base };
     }
     const profiles: ProfileView[] = [];
     for (const profile of snapshot.profiles) {
@@ -173,7 +184,7 @@ export class AppController {
         ...(lastCheck ? { lastCheck: { ...lastCheck, ...(lastCheck.country ? { countryName: countryName(lastCheck.country) } : {}) } } : {}),
       });
     }
-    return { fatal: null, fatalCode: null, template: snapshot.template, warnings: snapshot.warnings, images: snapshot.images, defaultImage: snapshot.images[0]?.id ?? null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles, resources: snapshot.resources, ...base };
+    return { fatal: null, fatalCode: null, template: snapshot.template, warnings: snapshot.warnings, hyperV: this.hyperVRestartPending ? 'restart' : snapshot.hyperV ? 'on' : 'none', images: snapshot.images, defaultImage: snapshot.images[0]?.id ?? null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles, resources: snapshot.resources, ...base };
   }
 
   /** Строка прокси из буфера → поля окна (без сети). */
@@ -277,12 +288,45 @@ export class AppController {
     }, TEMPLATE_PLAN));
   }
 
+  /**
+   * «Начать»: ISO Windows (свой файл, а нет — готовый скачанный или скачивание с сайта Microsoft) и сразу подготовка шаблона.
+   * Одна задача из трёх шагов для человека; мелкие шаги сборки идут строками «Подробнее».
+   */
+  buildWindows(raw: unknown): Promise<JobView> {
+    const { language, iso, apps, variant } = parseBuildInput(raw);
+    return this.run(() => this.jobs.start('template', 'Готовлю Windows для профилей', null, async (context) => {
+      const service = await this.ensure();
+      context.step('download');
+      const file = iso ?? (await service.downloadWindowsIso(language));
+      context.step('install');
+      await service.buildTemplate(file, (key) => {
+        context.step('install');
+        const title = TEMPLATE_STEPS.find((step) => step.key === key)?.title;
+        if (title) context.say(title);
+      }, apps, { variant });
+      return 'Шаблон Windows готов. Теперь можно создавать профили.';
+    }, BUILD_PLAN));
+  }
+
+  /** «Выключить Hyper-V»: только с явным подтверждением из окна; права администратора спрашивает сама Windows. */
+  disableHyperV(raw: unknown): Promise<JobView> {
+    parseConfirmInput(raw);
+    const turnOff = this.deps.disableHyperV;
+    if (!turnOff) throw new ProfileError('hyperv-unavailable', 'Выключить Hyper-V отсюда нельзя. Выключите его вручную: «Включение или отключение компонентов Windows».');
+    return this.run(() => this.jobs.start('hyperv', 'Выключаю Hyper-V', null, async (context) => {
+      context.say('Windows спросит разрешение администратора — нажмите «Да».');
+      const message = await turnOff();
+      this.hyperVRestartPending = true;
+      return message;
+    }));
+  }
+
   /** «Скачать с сайта Microsoft»: ISO Windows 10 выбранного языка в папку данных (с продолжением); итог — сообщение, путь потом даёт isoDownloaded. */
   downloadIso(raw: unknown): Promise<JobView> {
     const { language } = parseIsoLanguageInput(raw);
     return this.run(() => this.jobs.start('iso', 'Скачиваю образ Windows 10 с сайта Microsoft', null, async () => {
       await (await this.ensure()).downloadWindowsIso(language);
-      return 'Образ Windows 10 скачан. Нажмите «Подготовить шаблон».';
+      return 'Образ Windows 10 скачан. Нажмите «Начать».';
     }));
   }
 
@@ -391,7 +435,8 @@ export class AppController {
     const [profiles, images] = await Promise.all([service.list(), service.images()]);
     const [limits, usage, defaults] = await Promise.all([service.resourceLimits(), service.memoryReport(profiles), service.resourceDefaults()]);
     const { text, ...memory } = usage;
-    this.snapshot = { at: this.now(), template: images.length > 0, images: images.map(({ id, title, titleEn, os }) => ({ id, title, ...(titleEn ? { titleEn } : {}), os })), warnings: [...service.warnings], profiles, resources: { limits, defaults, memory, warning: text } };
+    // Про Hyper-V у окна своё место с кнопкой: общую строку предупреждений он не дублирует.
+    this.snapshot = { at: this.now(), template: images.length > 0, hyperV: service.hyperV, images: images.map(({ id, title, titleEn, os }) => ({ id, title, ...(titleEn ? { titleEn } : {}), os })), warnings: service.warnings.filter((warning) => warning !== HYPERV_WARNING), profiles, resources: { limits, defaults, memory, warning: text } };
     return this.snapshot;
   }
 

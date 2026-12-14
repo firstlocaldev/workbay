@@ -148,7 +148,7 @@ test('GitHub Desktop: у ярлыка есть значок из папки ус
   const script = buildGuestSetupScript();
   assert.ok(script.includes("IconMask='GitHub Desktop*'"));
   assert.ok(script.includes('$lnk.IconLocation = $icon'), 'найденный значок используется');
-  assert.ok(script.includes('MakeLink $place $target ([bool]$a.LinkTarget) $icon'));
+  assert.ok(script.includes('MakeLink $place $target ([bool]$a.LinkTarget) $icon $a.LinkArgs'));
   assert.ok(script.includes("Log ('no icon file for '"), 'нет значка — понятная запись в журнале');
   for (const app of TEMPLATE_APPS.filter((a) => a.id !== 'github-desktop')) assert.equal(app.iconFolderMask, undefined);
 });

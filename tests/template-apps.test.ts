@@ -368,6 +368,15 @@ test('программы: у каждой с плиткой или ярлыко�
   assert.ok(script.includes('function FirstExisting') && script.includes('function MakeLink'));
 });
 
+test('Chrome: в ярлыках флаг без экрана выбора поисковика; у остальных программ аргументов у ярлыка нет', () => {
+  const chrome = TEMPLATE_APPS.find((a) => a.id === 'chrome')!;
+  assert.equal(chrome.shortcutArguments, '--disable-search-engine-choice-screen');
+  assert.deepEqual(TEMPLATE_APPS.filter((a) => a.shortcutArguments).map((a) => a.id), ['chrome']);
+  const script = buildGuestSetupScript();
+  assert.ok(script.includes("LinkArgs='--disable-search-engine-choice-screen'"));
+  assert.ok(script.includes('$lnk.Arguments = $linkArgs'), 'аргументы ставятся в ярлык, который ведёт прямо на программу');
+});
+
 test('скрипт шаблона: политики — без телеметрии и рекламы, обновления не выключены, а только без автоустановки и автоперезагрузки', () => {
   const script = buildTemplatePostInstallScript();
   assert.match(script, /WindowsUpdate\\AU" \/v NoAutoUpdate \/t REG_DWORD \/d 0 /);

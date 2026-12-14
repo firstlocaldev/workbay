@@ -80,7 +80,8 @@ test('составные сообщения: подставленные знач
     ['Скачиваю VirtualBox 7.1.4 (около 110 МБ)…', /^Downloading VirtualBox 7\.1\.4 \(about 110 MB\)…$/],
     ['Firefox: скачиваю с официального сайта…', /^Firefox: downloading from the official site…$/],
     ['Нет связи с сервером скачивания. Проверьте подключение к интернету и повторите.', /Check your internet connection/],
-    ['Включён Hyper-V (или защита Windows на его основе): VirtualBox будет работать медленнее, но работать будет.', /^Hyper-V .* will work\.$/],
+    ['Включён Hyper-V: VirtualBox может работать медленно или ронять компьютер.', /^Hyper-V is on: VirtualBox may run slowly or crash the computer\.$/],
+    ['Не удалось выключить Hyper-V (код 5). Выключите его вручную: «Включение или отключение компонентов Windows».', /^Could not turn off Hyper-V \(code 5\)\. Turn it off manually/],
     ['VirtualBox не найден. Установите VirtualBox 7 и повторите.', /^VirtualBox was not found/],
   ];
   for (const [ru, en] of samples) {

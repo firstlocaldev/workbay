@@ -3,6 +3,7 @@ import { ProfileError } from './errors.ts';
 import { assertValidProfileId } from './profile-id.ts';
 import { screenOf } from './vbox-window.ts';
 import type { ScreenMode } from './fingerprint-data.ts';
+import { WALLPAPER_ISO_NAME } from './wallpaper.ts';
 
 /**
  * Строки скрипта первого входа: свои обои у каждого профиля — цвет профиля и крупное имя, чтобы окна легко различались.
@@ -58,7 +59,12 @@ const WALLPAPER_TYPE = [
   "'@",
 ];
 
-export function buildProfileWallpaperLines(name: string, profileId: string, fingerprint: { screen?: ScreenMode }): string[] {
+/**
+ * isoWallpaperName — файл обоев на том же ISO, что и скрипт (wallpaper.jpg / wallpaper.png): профиль рисуется поверх текущих обоев
+ * программы, а не тех, что запеклись в шаблон. Нет файла на ISO — берутся обои шаблона.
+ */
+export function buildProfileWallpaperLines(name: string, profileId: string, fingerprint: { screen?: ScreenMode }, isoWallpaperName?: string): string[] {
+  if (isoWallpaperName !== undefined && !WALLPAPER_ISO_NAME.test(isoWallpaperName)) throw new ProfileError('bad-value', 'Недопустимое имя обоев.');
   const { width, height } = screenOf(fingerprint);
   for (const value of [width, height]) {
     if (!Number.isInteger(value) || value < SCREEN_MIN || value > SCREEN_MAX) {
@@ -80,6 +86,7 @@ export function buildProfileWallpaperLines(name: string, profileId: string, fing
     '  $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit',
     '  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic',
     "  $current = (Get-ItemProperty 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue).Wallpaper",
+    ...(isoWallpaperName ? [`  $iso = Join-Path $PSScriptRoot '${isoWallpaperName}'`, '  if (Test-Path -LiteralPath $iso -PathType Leaf) { $current = $iso }'] : []),
     '  $drawn = $false',
     '  if ($current -and (Test-Path -LiteralPath $current -PathType Leaf)) {',
     '    try {',

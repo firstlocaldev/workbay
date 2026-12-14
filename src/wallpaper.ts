@@ -1,10 +1,22 @@
-import { open, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WALLPAPER_FILE_NAMES, WALLPAPER_MAX_BYTES } from './constants.ts';
 import { ProfileError } from './errors.ts';
 
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Обои, готовые лечь на ISO: имя файла на диске и содержимое. */
+export interface WallpaperFile {
+  isoName: string;
+  content: Buffer;
+}
+
+/** Откуда брать обои (нет — undefined). */
+export type WallpaperLoader = () => Promise<WallpaperFile | undefined>;
+
+/** Имя файла обоев на ISO — только эти два (оно попадает в скрипт гостя). */
+export const WALLPAPER_ISO_NAME = /^wallpaper\.(jpg|png)$/;
 
 export interface Wallpaper {
   /** Исходный файл в папке данных. */
@@ -44,4 +56,15 @@ export async function findWallpaper(home: string): Promise<Wallpaper | undefined
     return { filePath, isoName };
   }
   return undefined;
+}
+
+/**
+ * Обои для ISO: свой файл из папки данных, иначе обои из программы (bundled; нет — стандартные обои Windows).
+ * Свой файл важнее: человек может положить любую картинку, не пересобирая шаблон.
+ */
+export async function loadWallpaper(home: string, bundled?: () => Promise<Buffer | undefined>): Promise<WallpaperFile | undefined> {
+  const own = await findWallpaper(home);
+  if (own) return { isoName: own.isoName, content: await readFile(own.filePath) };
+  const content = await bundled?.();
+  return content ? { isoName: 'wallpaper.jpg', content } : undefined;
 }

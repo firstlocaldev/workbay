@@ -30,7 +30,7 @@
 
   const GAUGES = [
     { key: 'profiles', label: 'Профили', spark: true },
-    { key: 'memory', label: 'Память, ГБ', spark: true },
+    { key: 'memory', label: 'Память: занято профилями', spark: true },
     { key: 'cores', label: 'Ядра', spark: true },
   ];
   const gauges = {};
@@ -83,7 +83,10 @@
     drawSpark(gauge);
   }
 
-  const gbText = (mb) => String(Math.round(mb / MB_PER_GB * 10) / 10);
+  // Подписи плашек: «0 из 24 ГБ», «0 из 14», «0 из 3». ГБ — целые.
+  const gbText = (mb) => String(Math.round(mb / MB_PER_GB));
+  const memoryText = (runningMb, budgetMb) => `${gbText(runningMb)} из ${gbText(budgetMb)} ГБ`;
+  const countText = (used, total) => `${used} из ${total}`;
 
   function setPills(profiles) {
     const running = profiles.filter((profile) => profile.state === 'running').length;
@@ -99,7 +102,7 @@
     const profiles = state.profiles;
     setPills(profiles);
     const running = profiles.filter((profile) => profile.state === 'running');
-    setGauge('profiles', profiles.length > 0 ? running.length / profiles.length : null, `${running.length} / ${profiles.length}`);
+    setGauge('profiles', profiles.length > 0 ? running.length / profiles.length : null, countText(running.length, profiles.length));
 
     const resources = state.resources;
     if (!resources || !resources.memory || !resources.limits) {
@@ -108,10 +111,10 @@
       return;
     }
     const budgetMb = resources.memory.budgetMb;
-    setGauge('memory', budgetMb > 0 ? resources.memory.runningMb / budgetMb : null, `${gbText(resources.memory.runningMb)} / ${gbText(budgetMb)}`, resources.memory.warning ? 'hot' : '');
+    setGauge('memory', budgetMb > 0 ? resources.memory.runningMb / budgetMb : null, memoryText(resources.memory.runningMb, budgetMb), resources.memory.warning ? 'hot' : '');
     const maxCores = resources.limits.cpus.max;
     const usedCores = running.reduce((sum, profile) => sum + profile.cpus, 0);
-    setGauge('cores', maxCores > 0 ? usedCores / maxCores : null, `${usedCores} / ${maxCores}`);
+    setGauge('cores', maxCores > 0 ? usedCores / maxCores : null, countText(usedCores, maxCores));
   }
 
   /** Свободное место на диске, где создаются профили (список дисков приходит с сервера). Нет данных — пилюля скрыта. */
@@ -125,5 +128,5 @@
     pill.hidden = false;
   }
 
-  globalThis.workbaySummary = { render, setDisk };
+  globalThis.workbaySummary = { render, setDisk, memoryText, countText };
 })();

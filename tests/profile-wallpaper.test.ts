@@ -62,3 +62,26 @@ test('скрипт первого входа содержит обои проф�
   assert.ok(script.includes(Buffer.from(NASTY_NAME, 'utf8').toString('base64')));
   assert.throws(() => buildFirstBootScript(SETTINGS, identity, fingerprint, { id: 'bad id!', name: 'x' }), ProfileError);
 });
+
+test('обои с ISO первого запуска: исходник берётся рядом со скриптом (PSScriptRoot), иначе — обои шаблона', () => {
+  const withIso = buildProfileWallpaperLines('Имя', 'abc-123', fingerprint, 'wallpaper.jpg').join('\n');
+  assert.match(withIso, /Join-Path \$PSScriptRoot 'wallpaper\.jpg'/);
+  assert.match(withIso, /Test-Path -LiteralPath \$iso -PathType Leaf/);
+  assert.match(withIso, /\$current = \$iso/);
+  const without = buildProfileWallpaperLines('Имя', 'abc-123', fingerprint).join('\n');
+  assert.ok(!without.includes('PSScriptRoot'));
+  assert.match(without, /Control Panel\\Desktop' -ErrorAction SilentlyContinue\)\.Wallpaper/);
+});
+
+test('обои с ISO: допустимы только wallpaper.jpg и wallpaper.png (имя идёт в скрипт)', () => {
+  for (const bad of ["x'; calc", '../w.jpg', 'wallpaper.gif', '', 'wallpaper.jpg ']) {
+    assert.throws(() => buildProfileWallpaperLines('n', 'abc-123', fingerprint, bad), ProfileError, bad);
+  }
+  assert.doesNotThrow(() => buildProfileWallpaperLines('n', 'abc-123', fingerprint, 'wallpaper.png'));
+});
+
+test('скрипт первого входа передаёт имя обоев с ISO в рисование профильных обоев', () => {
+  const identity = deriveWindowsIdentity(fingerprint, '2026-12-14T00:00:00.000Z');
+  const script = buildFirstBootScript(SETTINGS, identity, fingerprint, { id: 'abc-123', name: 'x' }, 'wallpaper.jpg');
+  assert.match(script, /Join-Path \$PSScriptRoot 'wallpaper\.jpg'/);
+});

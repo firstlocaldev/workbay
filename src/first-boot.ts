@@ -9,6 +9,7 @@ import type { Profile } from './profile.ts';
 import type { TarEntry } from './tar.ts';
 import type { VBoxOrchestrator } from './vbox.ts';
 import { buildFirstBootScript } from './first-boot-script.ts';
+import { loadWallpaper, type WallpaperLoader } from './wallpaper.ts';
 import { deriveWindowsIdentity } from './windows-identity.ts';
 import { buildFirstBootAnswerFile, firstBootSettingsFor } from './windows-unattend.ts';
 
@@ -20,6 +21,8 @@ export interface FirstBootDeps {
   timeoutMs?: number;
   pollIntervalMs?: number;
   progress?: (line: string) => void;
+  /** Текущие обои программы: ложатся на ISO, профиль рисуется поверх них. Нет — берутся свои из папки данных. */
+  wallpaper?: WallpaperLoader;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -40,12 +43,14 @@ export class FirstBoot {
     const { vmName, firstBootIsoFile } = profilePaths(this.deps.home, profile.id);
     const settings = firstBootSettingsFor(profile);
     const answer = buildFirstBootAnswerFile(settings);
-    const script = buildFirstBootScript(settings, deriveWindowsIdentity(profile.fingerprint, profile.createdAt), profile.fingerprint, profile);
+    const wallpaper = await (this.deps.wallpaper ?? (() => loadWallpaper(this.deps.home)))();
+    const script = buildFirstBootScript(settings, deriveWindowsIdentity(profile.fingerprint, profile.createdAt), profile.fingerprint, profile, wallpaper?.isoName);
     const make = this.deps.writeIso ?? writeIso;
     await make(
       [
         { path: FIRST_BOOT_ANSWER_FILE_NAME, mode: 0o644, content: answer },
         { path: FIRST_BOOT_SCRIPT_NAME, mode: 0o644, content: script },
+        ...(wallpaper ? [{ path: wallpaper.isoName, mode: 0o644, content: wallpaper.content }] : []),
       ],
       firstBootIsoFile,
       FIRST_BOOT_ISO_LABEL,

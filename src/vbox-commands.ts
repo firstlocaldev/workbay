@@ -168,6 +168,8 @@ export const listRunningVmsArgs = (): string[] => ['list', 'runningvms'];
 export const showVmInfoArgs = (vmName: string): string[] => ['showvminfo', checkedVmName(vmName), '--machinereadable'];
 export const startVmArgs = (vmName: string, mode: StartMode): string[] => ['startvm', checkedVmName(vmName), '--type', mode];
 export const stopVmArgs = (vmName: string, mode: StopMode): string[] => ['controlvm', checkedVmName(vmName), mode === 'save' ? 'savestate' : 'poweroff'];
+/** Забыть сохранённое состояние ВМ (она станет выключенной): так её диски снова можно менять. */
+export const discardStateArgs = (vmName: string): string[] => ['discardstate', checkedVmName(vmName)];
 /** Сканкоды (по два знака hex) клавиш в ВМ: нажатия и отпускания. */
 export function keyboardScancodesArgs(vmName: string, codes: readonly string[]): string[] {
   if (codes.length === 0 || codes.some((code) => !/^[0-9a-f]{2}$/i.test(code))) throw new ProfileError('bad-value', 'Недопустимый сканкод клавиши.');

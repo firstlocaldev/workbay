@@ -10,13 +10,15 @@ export interface EnvironmentReport {
   version: string;
   /** Не ошибки: работать можно, но человеку надо знать. */
   warnings: string[];
+  /** Windows работает поверх Hyper-V: окно предлагает кнопку «Выключить Hyper-V». Нет поля — не определялось. */
+  hyperV?: boolean;
 }
 
 export type FileExists = (filePath: string) => Promise<boolean>;
 /** true — Windows запущена поверх гипервизора (Hyper-V и др.), VirtualBox тогда работает через него. */
 export type HyperVProbe = () => Promise<boolean>;
 
-export const HYPERV_WARNING = 'Включён Hyper-V (или защита Windows на его основе): VirtualBox будет работать медленнее, но работать будет.';
+export const HYPERV_WARNING = 'Включён Hyper-V: VirtualBox может работать медленно или ронять компьютер.';
 
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
 const POWERSHELL_TIMEOUT_MS = 15_000;
@@ -70,10 +72,12 @@ export function parseVBoxVersion(output: string): string {
 export async function checkEnvironment(runner: VBoxCommandRunner, vboxManagePath: string, hyperV: HyperVProbe = probeHyperV): Promise<EnvironmentReport> {
   const version = parseVBoxVersion(await runner.run(['--version']));
   const warnings: string[] = [];
+  let hyperVOn = false;
   try {
-    if (await hyperV()) warnings.push(HYPERV_WARNING);
+    hyperVOn = await hyperV();
+    if (hyperVOn) warnings.push(HYPERV_WARNING);
   } catch {
     // не смогли узнать — не пугаем человека
   }
-  return { vboxManagePath, version, warnings };
+  return { vboxManagePath, version, warnings, hyperV: hyperVOn };
 }

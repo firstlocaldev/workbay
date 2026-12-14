@@ -1,6 +1,6 @@
 {
   "name": "workbay",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "Separate Windows workspaces on one PC, each with its own proxy: one VirtualBox VM per profile",
   "author": "firstlocaldev",

@@ -272,20 +272,21 @@ test('ярлык профиля для exe: аргументы «start <id>» б
 
 // ---- страница ----
 
-test('страница: экран VirtualBox и два способа получить шаблон, без inline-стилей; английские строки есть', async () => {
+test('страница: экран VirtualBox и экран «Нужна Windows» (одна кнопка, способы в «Настройках»), без inline-стилей; английские строки есть', async () => {
   const html = await readFile(new URL('../ui/index.html', import.meta.url), 'utf8');
   const dict = JSON.parse(await readFile(new URL('../ui/dict.json', import.meta.url), 'utf8')) as Record<string, string>;
-  for (const id of ['screen-vbox', 'vbox-install', 'mode-ready', 'mode-iso', 'ready-path', 'ready-pick', 'ready-found', 'import-start', 'import-error', 'tpl-ready', 'tpl-iso', 'iso-path', 'template-start']) {
+  for (const id of ['screen-vbox', 'vbox-install', 'build-start', 'tpl-settings', 'ready-path', 'ready-pick', 'ready-found', 'ready-use', 'import-start', 'iso-path', 'iso-pick', 'iso-fetch', 'win-language', 'template-error']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
   assert.doesNotMatch(html, /\sstyle="/);
-  for (const text of ['Нужен VirtualBox', 'Скачать и установить VirtualBox', 'Готовый Windows (zip)', 'Собрать из образа Microsoft', 'Импортировать', 'Откуда взять Windows для профилей']) {
+  for (const text of ['Нужен VirtualBox', 'Скачать и установить VirtualBox', 'Готовый Windows (zip или ova)', 'Импортировать', 'Нужна Windows для профилей', 'Начать', 'Настройки']) {
     assert.match(html, new RegExp(text.replace(/[()]/g, '\\$&')), text);
     assert.ok(dict[text], `нет перевода: ${text}`);
   }
   const js = await readFile(new URL('../ui/app.js', import.meta.url), 'utf8');
   assert.match(js, /virtualbox\/install/);
   assert.match(js, /template\/import/);
+  assert.match(js, /template\/auto/);
   assert.match(js, /pick-image/);
   assert.match(js, /images\/nearby/);
   assert.match(js, /no-virtualbox/);

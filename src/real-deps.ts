@@ -12,12 +12,14 @@ import { listFixedDrives } from './drives.ts';
 import { detectHost, pickTemplateBuildResources } from './host-resources.ts';
 import { resolveHomeDir } from './paths.ts';
 import { SharedFilesDisc } from './shared-files.ts';
+import { StartLock } from './start-lock.ts';
 import { ProfileStore } from './profile-store.ts';
 import type { ServiceDeps } from './profile-service.ts';
 import { probeProxy } from './proxy-probe.ts';
 import { hiddenProfileLauncher } from './app-shortcut.ts';
 import { ShortcutManager, resolveDesktopDir } from './shortcut.ts';
-import { CLI_PATH } from './runtime.ts';
+import { CLI_PATH, readBundledWallpaper } from './runtime.ts';
+import { loadWallpaper } from './wallpaper.ts';
 import { InstallerProvider } from './template-apps.ts';
 import { TemplateImporter } from './template-import.ts';
 import { TemplateBuilder } from './template.ts';
@@ -37,16 +39,18 @@ export async function createServiceDeps(progress: (line: string) => void): Promi
   await restrictToCurrentUser(home);
   const vbox = await VBoxOrchestrator.connect();
   const images = new ImageCatalog({ vbox, home });
+  const wallpaper = () => loadWallpaper(home, readBundledWallpaper);
   return {
     store: new ProfileStore(home, new DpapiProtector()),
     vbox,
     shortcuts: new ShortcutManager(await resolveDesktopDir(), await hiddenProfileLauncher(home, process.execPath, CLI_PATH)),
     probeProxy,
     gateway: new VBoxGatewayService({ vbox, home, vmsFolder, progress }),
-    firstBoot: new FirstBoot({ vbox, home, progress }),
+    firstBoot: new FirstBoot({ vbox, home, progress, wallpaper }),
     sharedFiles: new SharedFilesDisc({ vbox, home }),
+    startLock: new StartLock(home),
     paste: new ProfilePaster({ vbox, readClipboard: readHostClipboard }),
-    template: new TemplateBuilder({ vbox, home, vmsFolder, installers: new InstallerProvider({ cacheDir: path.join(home, INSTALLER_CACHE_DIR_NAME), progress }), images, buildResources: () => pickTemplateBuildResources(os.availableParallelism(), os.freemem() / MB_PER_GB ** 2), freeDiskGb: async () => (await detectHost(vmsFolder)).freeDiskGb, progress }),
+    template: new TemplateBuilder({ vbox, home, vmsFolder, installers: new InstallerProvider({ cacheDir: path.join(home, INSTALLER_CACHE_DIR_NAME), progress }), images, buildResources: () => pickTemplateBuildResources(os.availableParallelism(), os.freemem() / MB_PER_GB ** 2), freeDiskGb: async () => (await detectHost(vmsFolder)).freeDiskGb, progress, wallpaper }),
     templateImport: new TemplateImporter({ vbox, home, vmsFolder, progress }),
     windowsIso: new WindowsIsoSource({ home, progress, freeBytes: async () => (await detectHost(home)).freeDiskGb * BYTES_PER_GB }),
     images,

@@ -156,7 +156,7 @@ function appEntry(app: TemplateApp): string {
   const fields = [
     `Id=${q(app.id)}`, `File=${q(app.fileName)}`, `Program=${q('program' in app.guest ? app.guest.program : '')}`, `Args=${q('program' in app.guest ? app.guest.args : '')}`,
     `ExtractTo=${q('extractTo' in app.guest ? app.guest.extractTo : '')}`, `Installed=@(${app.installedPaths.map(q).join(',')})`,
-    `RelocateFrom=${q(app.relocate?.from ?? '')}`, `RelocateTo=${q(app.relocate?.to ?? '')}`, `ProgramName=${q(app.installedProgram ?? '')}`, `LinkTarget=${q(app.shortcutTarget ?? '')}`, `IconMask=${q(app.iconFolderMask ?? '')}`, `Shortcut=${q(app.desktopShortcut ?? '')}`, `StartName=${q(app.startMenuName ?? '')}`,
+    `RelocateFrom=${q(app.relocate?.from ?? '')}`, `RelocateTo=${q(app.relocate?.to ?? '')}`, `ProgramName=${q(app.installedProgram ?? '')}`, `LinkTarget=${q(app.shortcutTarget ?? '')}`, `IconMask=${q(app.iconFolderMask ?? '')}`, `Shortcut=${q(app.desktopShortcut ?? '')}`, `StartName=${q(app.startMenuName ?? '')}`, `LinkArgs=${q(app.shortcutArguments ?? '')}`,
   ];
   return `  @{ ${fields.join('; ')} }`;
 }
@@ -298,7 +298,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     "function Log($m) { Add-Content -Path $log -Value ('[setup] ' + $m) }",
     'function Expand($p) { [Environment]::ExpandEnvironmentVariables($p) }',
     '# $viaCmd: the program appears only at the first logon of each user, so the link starts it through cmd (variables in the path are expanded when it is clicked).',
-    'function MakeLink($place, $target, $viaCmd, $icon) {',
+    'function MakeLink($place, $target, $viaCmd, $icon, $linkArgs) {',
     '  $lnk = $shell.CreateShortcut($place)',
     '  if ($viaCmd) {',
     "    $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\\cmd.exe'",
@@ -307,6 +307,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     "    if ($icon) { $lnk.IconLocation = $icon + ',0' } else { $lnk.IconLocation = $target + ',0' }",
     '  } else {',
     '    $lnk.TargetPath = $target',
+    '    if ($linkArgs) { $lnk.Arguments = $linkArgs }',
     '  }',
     '  $lnk.Save()',
     '}',
@@ -380,7 +381,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     '    }',
     "    if ($icon) { Log ('icon for ' + $a.Id + ': ' + $icon) } else { Log ('no icon file for ' + $a.Id) }",
     '  }',
-    '  foreach ($place in $places) { MakeLink $place $target ([bool]$a.LinkTarget) $icon }',
+    '  foreach ($place in $places) { MakeLink $place $target ([bool]$a.LinkTarget) $icon $a.LinkArgs }',
     '}',
     ...(lite ? [
       "foreach ($dir in @($pub, (Join-Path $env:SystemDrive 'Users\\Default\\Desktop'))) {",

@@ -35,7 +35,7 @@ test('Hyper-V включён — предупреждение, не ошибка
   const report = await checkEnvironment(fake, 'C:\\VBox\\VBoxManage.exe', async () => true);
   assert.equal(report.version, '7.1.4');
   assert.deepEqual(report.warnings, [HYPERV_WARNING]);
-  assert.match(HYPERV_WARNING, /медленнее/);
+  assert.match(HYPERV_WARNING, /медленно или ронять компьютер/);
 });
 
 test('Hyper-V выключен или не определился — без предупреждений', async () => {

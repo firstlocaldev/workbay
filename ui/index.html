@@ -28,82 +28,77 @@
 
   <div id="warnings" class="notice warn" hidden></div>
   <div id="memory-warning" class="notice warn" hidden></div>
+  <div id="hyperv-notice" class="notice warn" hidden>
+    <span id="hyperv-on">Включён Hyper-V: VirtualBox может работать медленно или ронять компьютер.</span>
+    <span id="hyperv-restart" hidden>Hyper-V выключен. Перезагрузите компьютер.</span>
+    <button id="hyperv-off" type="button" class="secondary small">Выключить Hyper-V</button>
+  </div>
 
   <main>
     <!-- Нет VirtualBox -->
     <section id="screen-fatal" class="card glass" hidden>
-      <h2>Не удаётся подключить VirtualBox</h2>
+      <h2 id="fatal-title">Не удаётся подключить VirtualBox</h2>
       <p id="fatal-text"></p>
-      <p class="hint">Установите VirtualBox 7 и откройте Workbay снова.</p>
+      <p id="fatal-hint" class="hint">Установите VirtualBox 7 и откройте Workbay снова.</p>
     </section>
 
     <!-- Нет VirtualBox: предлагаем поставить -->
     <section id="screen-vbox" class="card glass" hidden>
       <h2>Нужен VirtualBox</h2>
-      <p>Workbay запускает профили в VirtualBox — бесплатной программе виртуальных машин от Oracle. На этом компьютере её нет (или она старой версии).</p>
-      <p class="hint">Нажмите кнопку: Workbay скачает установщик с официального сайта VirtualBox, проверит контрольную сумму и подпись Oracle и запустит его. Windows один раз спросит разрешение — нажмите «Да».</p>
+      <p>Workbay работает на бесплатном VirtualBox от Oracle. Его нет на этом компьютере или он старой версии.</p>
+      <p class="hint">Workbay сам скачает и проверит установщик. Windows один раз спросит разрешение: нажмите «Да».</p>
       <div class="actions"><button id="vbox-install" type="button">Скачать и установить VirtualBox</button></div>
-      <p class="hint">Не получается? Скачайте VirtualBox 7 вручную с virtualbox.org, установите и откройте Workbay снова.</p>
+      <p class="hint">Не получается? Скачайте VirtualBox 7 с virtualbox.org и откройте Workbay снова.</p>
     </section>
 
-    <!-- Нет шаблона Windows: готовый образ или сборка из ISO -->
+    <!-- Нет шаблона Windows: одна кнопка «Начать», остальное в «Настройки» -->
     <section id="screen-template" class="card glass" hidden>
-      <h2>Откуда взять Windows для профилей</h2>
-      <p>Это делается один раз. Выберите способ.</p>
+      <h2>Нужна Windows для профилей</h2>
+      <p>Делается один раз, около 40 минут.</p>
+      <label for="win-language">Язык Windows</label>
+      <select id="win-language"></select>
+      <div class="actions"><button id="build-start" type="button">Начать</button></div>
+      <p id="ready-found" class="hint" hidden><span>Рядом с программой найден готовый Windows:</span> <b id="ready-found-name" data-no-i18n></b> <button id="ready-use" type="button" class="secondary small">Использовать его</button></p>
+      <p id="template-error" class="error" hidden></p>
 
-      <label class="check"><input id="mode-ready" name="tpl-mode" type="radio" value="ready" checked> Готовый Windows (zip)</label>
-      <div id="tpl-ready">
-        <p class="hint">Вам дали файл с готовым облегчённым Windows (.zip или .ova). Workbay импортирует его как шаблон: 10–30 минут, без вашего участия.</p>
-        <label for="ready-path">Файл готового Windows</label>
-        <div class="row">
-          <input id="ready-path" type="text" placeholder="Например: D:\Downloads\Workbay-Windows.zip" autocomplete="off" spellcheck="false">
-          <button id="ready-pick" type="button" class="secondary">Выбрать файл…</button>
-        </div>
-        <div class="actions"><button id="import-start" type="button">Импортировать</button></div>
-        <p id="ready-found" class="hint" hidden><span>Найден файл рядом с программой:</span> <b id="ready-found-name" data-no-i18n></b></p>
-        <p id="import-error" class="error" hidden></p>
-      </div>
+      <details id="tpl-settings">
+        <summary>Настройки</summary>
 
-      <label class="check"><input id="mode-iso" name="tpl-mode" type="radio" value="iso"> Собрать из образа Microsoft</label>
-      <div id="tpl-iso" hidden>
-        <p class="hint">Workbay соберёт Windows сама из официального образа Microsoft. Образ нужен один раз и ваша лицензия Windows 10.</p>
-        <ol class="hint how">
-          <li>Выберите, какая Windows нужна, и её язык.</li>
-          <li>Нажмите «Скачать с сайта Microsoft»: Workbay сам скачает официальный образ. Или скачайте ISO сами на странице Microsoft (кнопка ниже) и укажите файл.</li>
-          <li>Нажмите «Подготовить шаблон»: это делается один раз и обычно занимает 30–40 минут (при включённом Hyper-V дольше). Окон Windows не будет, компьютером можно пользоваться.</li>
-        </ol>
         <label>Какая Windows</label>
         <label class="check"><input name="win-variant" type="radio" value="lite" checked> Облегчённая (рекомендуем)</label>
-        <p class="hint">Вырезано лишнее, тёмная тема, свой Пуск, программы на ваш выбор.</p>
+        <p class="hint">Вырезано лишнее, тёмная тема, свой Пуск.</p>
         <label class="check"><input name="win-variant" type="radio" value="original"> Оригинальная</label>
-        <p class="hint">Windows как от Microsoft: ничего не вырезается и внешний вид не меняется. Делается только необходимое для работы профилей и ставятся отмеченные вами программы.</p>
+        <p class="hint">Как от Microsoft: ничего не вырезается.</p>
 
-        <label for="win-language">Язык Windows</label>
-        <select id="win-language"></select>
+        <label>Программы в шаблоне</label>
+        <p id="apps-hint-lite" class="hint">Firefox, 7-Zip и настройки ставятся всегда, остальное — по выбору.</p>
+        <p id="apps-hint-original" class="hint" hidden>Ставится только то, что вы отметите.</p>
+        <div id="app-presets" class="actions"></div>
+        <div id="app-groups" class="app-groups"></div>
 
-        <label>Образ Windows 10</label>
-        <p class="hint">Образ весит около 6 ГБ, ход скачивания виден в окне. Если связь оборвётся — нажмите кнопку ещё раз: скачивание продолжится.</p>
-        <div class="actions">
-          <button id="iso-fetch" type="button">Скачать с сайта Microsoft</button>
-          <button id="iso-download" type="button" class="secondary" data-link="windows10" title="Откроется в браузере">Открыть страницу загрузки Windows 10</button>
-        </div>
-        <p id="iso-ready" class="hint" hidden>Образ на этом языке уже скачан: путь подставлен ниже.</p>
-        <label for="iso-path">Файл ISO</label>
+        <label for="iso-path">Свой файл ISO</label>
+        <p class="hint">Не обязателен: Workbay сама скачает образ Windows 10 с сайта Microsoft (около 6 ГБ).</p>
         <div class="row">
           <input id="iso-path" type="text" placeholder="Например: D:\ISO\Win10_22H2_x64.iso" autocomplete="off" spellcheck="false">
           <button id="iso-pick" type="button" class="secondary">Выбрать файл…</button>
         </div>
-        <label>Программы в шаблоне</label>
-        <p id="apps-hint-lite" class="hint">Firefox, 7-Zip и системные настройки ставятся всегда. Остальное — по вашему выбору: набор расставит галочки, их можно менять.</p>
-        <p id="apps-hint-original" class="hint" hidden>Ставится только то, что вы отметите. Firefox, 7-Zip и настройки внешнего вида Workbay в оригинальной Windows не добавляются.</p>
-        <div id="app-presets" class="actions"></div>
-        <div id="app-groups" class="app-groups"></div>
-        <div class="actions"><button id="template-start" type="button">Подготовить шаблон</button></div>
-        <p id="template-error" class="error" hidden></p>
-      </div>
+        <p id="iso-ready" class="hint" hidden>Образ на этом языке уже скачан.</p>
+        <div class="actions">
+          <button id="iso-fetch" type="button" class="secondary">Только скачать образ</button>
+          <button id="iso-download" type="button" class="secondary" data-link="windows10" title="Откроется в браузере">Открыть страницу загрузки Windows 10</button>
+        </div>
 
-      <p class="hint">Нужен другой образ виртуальной машины (.ova или .zip) со своим названием? Добавьте его отдельно.</p>
-      <div class="actions"><button id="image-open-first" type="button" class="secondary">Добавить образ…</button></div>
+        <label for="ready-path">Готовый Windows (zip или ova)</label>
+        <div class="row">
+          <input id="ready-path" type="text" placeholder="Например: D:\Downloads\Workbay-Windows.zip" autocomplete="off" spellcheck="false">
+          <button id="ready-pick" type="button" class="secondary">Выбрать файл…</button>
+        </div>
+        <div class="actions"><button id="import-start" type="button" class="secondary">Импортировать</button></div>
+
+        <label>Другая система</label>
+        <p class="hint">Образ .ova или .zip, например Linux.</p>
+        <div class="actions"><button id="image-open-first" type="button" class="secondary">Добавить образ…</button></div>
+      </details>
     </section>
 
     <!-- Список профилей -->
@@ -127,11 +122,11 @@
 
         <label for="f-image">Образ</label>
         <select id="f-image"></select>
-        <p class="hint">Windows настраивается при первом запуске профиля; другие системы (например, Linux) запускаются как есть.</p>
+        <p class="hint">Windows настраивается при первом запуске, другие системы — как есть.</p>
 
         <label>Раскладки клавиатуры</label>
         <div id="f-layouts" class="layouts"></div>
-        <p class="hint">Первая отмеченная включена по умолчанию. Переключение: Alt+Shift или Win+Пробел. Регион и часовой пояс берутся из страны прокси.</p>
+        <p class="hint">Первая отмеченная — по умолчанию. Переключение: Alt+Shift или Win+Пробел. Регион и часовой пояс — из страны прокси.</p>
 
         <label for="f-drive">Где хранить профиль</label>
         <select id="f-drive"></select>
@@ -195,7 +190,7 @@
   <!-- Добавить готовый образ -->
   <section id="image-form" class="card glass" hidden>
     <h2>Добавить образ</h2>
-    <p class="hint">Готовая виртуальная машина в файле .ova или в архиве .zip с одним .ova внутри. Любая система: Windows, Linux. Импорт большого образа занимает много минут.</p>
+    <p class="hint">Готовая виртуальная машина: файл .ova или .zip с одним .ova. Импорт занимает много минут.</p>
     <label for="image-path">Файл образа</label>
     <div class="row">
       <input id="image-path" type="text" placeholder="Например: D:\Images\Ubuntu.ova" autocomplete="off" spellcheck="false">
@@ -256,6 +251,7 @@
   </div>
 
   <script src="/summary.js"></script>
+  <script src="/job-eta.js"></script>
   <script src="/app.js"></script>
   <script type="module" src="/page-i18n-boot.js" data-dict="/dict.json" data-toggle="#top" data-default-lang="auto" data-inject-style="false"></script>
 </body>

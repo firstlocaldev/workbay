@@ -58,7 +58,14 @@ async function refresh() {
   setTimeout(refresh, fast ? FAST_POLL_MS : SLOW_POLL_MS);
 }
 
+// Заголовок и подсказка экрана сбоя: про VirtualBox — только когда сбой в нём; нет связи с самой программой — про неё.
+function setFatalKind(connectionLost) {
+  $('fatal-title').textContent = connectionLost ? 'Нет связи с Workbay' : 'Не удаётся подключить VirtualBox';
+  $('fatal-hint').hidden = connectionLost;
+}
+
 function showFatal(text) {
+  setFatalKind(true);
   $('screen-fatal').hidden = false;
   $('fatal-text').textContent = text;
   $('screen-vbox').hidden = true;
@@ -80,11 +87,12 @@ function render() {
   const needVbox = state.fatalCode === 'no-virtualbox' || state.fatalCode === 'vbox-version';
   $('screen-vbox').hidden = !needVbox;
   $('screen-fatal').hidden = state.fatal === null || needVbox;
-  if (state.fatal !== null && !needVbox) $('fatal-text').textContent = state.fatal;
+  if (state.fatal !== null && !needVbox) { setFatalKind(false); $('fatal-text').textContent = state.fatal; }
   $('screen-template').hidden = state.fatal !== null || state.template;
   if (!$('screen-template').hidden) { fillNearbyImage(); renderApps(state); renderLanguages(state); fillDownloadedIso(state); }
   $('screen-main').hidden = state.fatal !== null || !state.template;
 
+  renderHyperV(state);
   const memoryWarning = $('memory-warning');
   memoryWarning.hidden = !(state.resources && state.resources.warning);
   memoryWarning.textContent = state.resources && state.resources.warning ? state.resources.warning : '';
@@ -97,6 +105,19 @@ function render() {
   updateButtons();
 }
 
+// Hyper-V: «on» — предупреждение с кнопкой, «restart» — уже выключен, осталось перезагрузить компьютер.
+function renderHyperV(state) {
+  const mode = state.hyperV || 'none';
+  $('hyperv-notice').hidden = mode === 'none';
+  $('hyperv-on').hidden = mode !== 'on';
+  $('hyperv-off').hidden = mode !== 'on';
+  $('hyperv-restart').hidden = mode !== 'restart';
+}
+
+$('hyperv-off').addEventListener('click', () => confirmAction('Выключить Hyper-V?',
+  'Workbay выключит Hyper-V и основанную на нём защиту Windows. Windows один раз спросит разрешение администратора. Защита компьютера станет слабее, и потом нужно перезагрузить компьютер.',
+  'Выключить', () => act('hyperv/disable', { confirm: true })));
+
 for (const button of document.querySelectorAll('button[data-link]')) {
   // Окно присылает только имя ссылки; адрес и открытие в браузере — на стороне программы (белый список).
   button.addEventListener('click', () => { void api('open-link', { id: button.dataset.link }); });
@@ -106,7 +127,7 @@ const isBusy = () => busyRequest || (current !== null && current.job !== null);
 
 function updateButtons() {
   const busy = isBusy();
-  for (const id of ['new-open', 'probe-btn', 'create-btn', 'template-start', 'iso-fetch', 'win-language', 'iso-pick', 'image-open', 'image-open-first', 'image-pick', 'image-add', 'vbox-install', 'ready-pick', 'import-start']) $(id).disabled = busy;
+  for (const id of ['new-open', 'probe-btn', 'create-btn', 'build-start', 'iso-fetch', 'win-language', 'iso-pick', 'image-open', 'image-open-first', 'image-pick', 'image-add', 'vbox-install', 'ready-pick', 'ready-use', 'import-start', 'hyperv-off']) $(id).disabled = busy;
   if (noUsableDrive) $('create-btn').disabled = true;
   for (const button of document.querySelectorAll('#profiles button')) button.disabled = busy || button.dataset.locked === '1';
 }
@@ -158,7 +179,7 @@ let shownJobId = null;       // задача, чей блок уже показ�
 let timerStart = null;       // когда началась идущая задача с шагами (мс, время приходит с сервера)
 let timerTypical = null;
 
-// Шаги с отметками, полоска и строка «Обычно 4–6 минут · прошло 2:15» (таймер тикает здесь, раз в секунду).
+// Шаги с отметками, полоска и строка «Осталось ~5 мин» (считает job-eta.js, обновляется здесь раз в секунду).
 function renderProgress(job, progress) {
   $('job-progress').hidden = progress === null;
   if (progress === null) {
@@ -182,17 +203,10 @@ function renderProgress(job, progress) {
   }));
 }
 
-function formatElapsed(ms) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
-}
-
 function tickTimer() {
   if (timerStart === null || timerTypical === null) return;
-  const min = timerTypical.min;
-  const max = timerTypical.max;
-  const time = formatElapsed(Date.now() - timerStart);
-  $('job-timer').textContent = `Обычно ${min}–${max} мин · прошло ${time}`;
+  const left = globalThis.workbayEta.remainingMinutes(Date.now() - timerStart, timerTypical);
+  $('job-timer').textContent = left === null ? 'Идёт дольше обычного — подождите ещё.' : `Осталось ~${left} мин`;
 }
 setInterval(tickTimer, 1000);
 
@@ -809,16 +823,17 @@ $('iso-pick').addEventListener('click', async () => {
   }
 });
 
-$('template-start').addEventListener('click', async () => {
+// «Начать»: образ (свой, готовый скачанный или с сайта Microsoft) и подготовка шаблона одной задачей на сервере.
+$('build-start').addEventListener('click', async () => {
   $('template-error').hidden = true;
   busyRequest = true;
   updateButtons();
-  const result = await api('template', { iso: $('iso-path').value.trim(), apps: pickedApps ? [...pickedApps] : undefined, variant: selectedVariant() });
+  const body = { language: $('win-language').value, apps: pickedApps ? [...pickedApps] : undefined, variant: selectedVariant() };
+  const iso = $('iso-path').value.trim();
+  if (iso) body.iso = iso;
+  const result = await api('template/auto', body);
   busyRequest = false;
-  if (!result.ok) {
-    $('template-error').hidden = false;
-    $('template-error').textContent = errorText(result);
-  }
+  showError('template-error', result);
   await refreshNow();
 });
 
@@ -856,16 +871,14 @@ function renderLanguages(state) {
 const defaultLanguage = () => (currentLang() === 'ru' ? 'ru-RU' : 'en-US');
 $('win-language').addEventListener('change', () => { languageTouched = true; checkDownloadedIso(); });
 
-// Образ выбранного языка уже скачан целиком — подставляем путь в поле «Файл ISO» (путь даёт программа, не окно).
+// Образ выбранного языка уже скачан целиком — подсказка в «Настройках»; «Начать» возьмёт его сам, второй раз не качает.
 let isoFilledJob = null;
 let downloadedFor = '';
 async function checkDownloadedIso() {
   const language = $('win-language').value;
   if (!language) return;
   const result = await api('iso/ready', { language });
-  const ready = result.ok && result.data.path;
-  $('iso-ready').hidden = !ready;
-  if (ready) $('iso-path').value = result.data.path;
+  $('iso-ready').hidden = !(result.ok && result.data.path);
 }
 function fillDownloadedIso(state) {
   const language = $('win-language').value;
@@ -897,14 +910,6 @@ function showError(id, result) {
   $(id).textContent = result.ok ? '' : errorText(result);
 }
 
-for (const radio of document.querySelectorAll('input[name="tpl-mode"]')) {
-  radio.addEventListener('change', () => {
-    const ready = $('mode-ready').checked;
-    $('tpl-ready').hidden = !ready;
-    $('tpl-iso').hidden = ready;
-  });
-}
-
 $('ready-pick').addEventListener('click', async () => {
   busyRequest = true;
   updateButtons();
@@ -914,18 +919,21 @@ $('ready-pick').addEventListener('click', async () => {
   if (result.ok && result.data.path) {
     $('ready-path').value = result.data.path;
     $('ready-found').hidden = true;
-  } else if (!result.ok) showError('import-error', result);
+  } else if (!result.ok) showError('template-error', result);
 });
 
-$('import-start').addEventListener('click', async () => {
-  $('import-error').hidden = true;
+// Импорт готового Windows: из «Настроек» или кнопкой «Использовать его», когда файл найден рядом с программой.
+async function importReady() {
+  $('template-error').hidden = true;
   busyRequest = true;
   updateButtons();
   const result = await api('template/import', { path: $('ready-path').value.trim() });
   busyRequest = false;
-  showError('import-error', result);
+  showError('template-error', result);
   await refreshNow();
-});
+}
+$('import-start').addEventListener('click', importReady);
+$('ready-use').addEventListener('click', importReady);
 
 // Файл готового Windows лежит рядом с программой — подставляем его сами (один раз, пока окно открыто); «Выбрать файл…» остаётся запасным.
 let nearbyChecked = false;

@@ -59,11 +59,10 @@ test('окна выбора файла: язык только ru или en, ли
   }
 });
 
-test('мастер: кнопка официальной страницы Windows 10 без адреса в разметке, понятная инструкция из шагов', () => {
+test('мастер: кнопка официальной страницы Windows 10 без адреса в разметке (в «Настройках»), одна строка про время', () => {
   const html = readFileSync(path.join(root, 'ui', 'index.html'), 'utf8');
   assert.match(html, /id="iso-download"[^>]*data-link="windows10"/);
   assert.doesNotMatch(html, /microsoft\.com/);
-  assert.match(html, /30–40 минут/);
-  assert.match(html, /Hyper-V дольше/);
-  assert.match(html, /<ol class="hint how">/);
+  assert.match(html, /Делается один раз, около 40 минут\./);
+  assert.doesNotMatch(html, /<ol class="hint how">/, 'длинной инструкции из шагов больше нет');
 });

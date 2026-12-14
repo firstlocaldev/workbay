@@ -56,6 +56,8 @@ interface HarnessOptions {
   log?: string;
   /** Шлюз уже работает до старта. */
   alreadyRunning?: boolean;
+  /** Шлюз выключен с сохранённым состоянием (saved): VirtualBox не даёт менять его диски. */
+  savedState?: boolean;
   /** После старта шлюз сразу оказывается выключенным. */
   diesAfterStart?: boolean;
   failOn?: string;
@@ -76,6 +78,7 @@ async function harness(options: HarnessOptions = {}): Promise<Harness> {
     if (options.failOn === name) throw new ProfileError('vbox-failed', 'VirtualBox не выполнил команду.');
   };
   let running = options.alreadyRunning === true;
+  let saved = options.savedState === true;
   const deps: GatewayServiceDeps = {
     home,
     vmsFolder: path.join(home, 'vms'),
@@ -104,7 +107,16 @@ async function harness(options: HarnessOptions = {}): Promise<Harness> {
       stop: async (name, mode) => {
         calls.push(`stop ${name} ${mode}`);
       },
-      getVmInfo: async (name) => ({ name, state: running ? 'running' : 'stopped', rawState: running ? 'running' : 'poweroff', settings: new Map() }),
+      discardSavedState: async (name) => {
+        calls.push(`discard ${name}`);
+        saved = false;
+      },
+      getVmInfo: async (name) => ({
+        name,
+        state: running ? 'running' : saved ? 'saved' : 'stopped',
+        rawState: running ? 'running' : saved ? 'saved' : 'poweroff',
+        settings: new Map(),
+      }),
     },
     buildBase: async (cacheDir, baseIsoPath) => {
       calls.push('buildBase');
@@ -203,6 +215,12 @@ test('start: seed собирается, подключается, шлюз ст�
   assert.deepEqual(h.seedExistedAtAttach, [true]);
   assert.deepEqual(h.seedExistedAtStart, [true]);
   assert.ok(!existsSync(h.paths.gatewaySeedFile), 'файл с паролем удалён');
+});
+
+test('start: шлюз в состоянии saved — сохранённое состояние сбрасывается до подключения seed (иначе VirtualBox отказывает)', async () => {
+  const h = await harness({ savedState: true, log: `${GATEWAY_READY_MARKER}\n` });
+  await h.service.start(h.profile);
+  assert.deepEqual(h.calls, [`discard workbay-gw-${ID}`, 'buildSeed', `attach ${ID}`, `start workbay-gw-${ID} headless`, `detach ${ID}`]);
 });
 
 test('start: UDP профиля передаётся в seed; без UDP — нет', async () => {

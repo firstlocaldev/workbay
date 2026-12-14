@@ -17,7 +17,7 @@ import { buildTemplatePostInstallScript } from './template-script.ts';
 import type { TarEntry } from './tar.ts';
 import type { TemplateStepKey } from './template-steps.ts';
 import type { VBoxOrchestrator } from './vbox.ts';
-import { findWallpaper } from './wallpaper.ts';
+import { loadWallpaper, type WallpaperLoader } from './wallpaper.ts';
 import { DEFAULT_TEMPLATE_VARIANT, windowsImageTitles, type TemplateVariant } from './windows-choice.ts';
 
 export interface TemplateBuilderDeps {
@@ -38,6 +38,8 @@ export interface TemplateBuilderDeps {
   /** Свободное место (ГБ) на диске папки ВМ; нет — проверка пропускается. */
   freeDiskGb?: () => Promise<number>;
   progress?: (line: string) => void;
+  /** Обои для облегчённой сборки (свой файл или обои программы); нет — только свой файл из папки данных. */
+  wallpaper?: WallpaperLoader;
 }
 
 /** Выбор человека при сборке: вариант Windows (облегчённая по умолчанию). */
@@ -126,7 +128,7 @@ export class TemplateBuilder {
     const apps = installers.map((installer) => installer.app);
     this.deps.progress?.(`Программы в шаблоне: ${apps.map((app) => app.title).join(', ')}.`);
     // Обои и курсоры — внешний вид: в «оригинальной» файлы из папки данных не читаются и не применяются.
-    const wallpaper = lite ? await findWallpaper(this.deps.home) : undefined;
+    const wallpaper = lite ? await (this.deps.wallpaper ?? (() => loadWallpaper(this.deps.home)))() : undefined;
     const cursors = lite ? await findCursors(this.deps.home) : undefined;
 
     const buildDir = path.join(this.deps.home, TEMPLATE_BUILD_DIR_NAME);
@@ -157,7 +159,7 @@ export class TemplateBuilder {
         },
       ];
       if (lite) entries.push({ path: TEMPLATE_APPS_LAYOUT_NAME, mode: 0o644, content: buildTaskbarLayoutXml(apps) });
-      if (wallpaper) entries.push({ path: wallpaper.isoName, mode: 0o644, content: await readFile(wallpaper.filePath) });
+      if (wallpaper) entries.push({ path: wallpaper.isoName, mode: 0o644, content: wallpaper.content });
       for (const file of cursors?.files ?? []) entries.push({ path: `${CURSORS_DIR_NAME}/${file.name}`, mode: 0o644, content: file.content });
       for (const installer of installers) entries.push({ path: installer.app.fileName, mode: 0o644, content: await readFile(installer.filePath) });
       step('disc');
@@ -166,7 +168,7 @@ export class TemplateBuilder {
       await this.deps.vbox.createTemplateVm(this.deps.vmsFolder, this.deps.buildResources?.() ?? { memoryMb: TEMPLATE_MEMORY_MB, cpus: TEMPLATE_CPUS }, files.log);
       created = true;
       step('install');
-      this.deps.progress?.('Ставлю Windows и программы в шаблон без участия человека. Один раз. Обычно 30–40 минут, при включённом Hyper-V дольше. Окно не появится, компьютером можно пользоваться.');
+      this.deps.progress?.('Ставлю Windows и программы. Один раз, около 30–40 минут; окна не будет, компьютером можно пользоваться.');
       await this.deps.vbox.installUnattended({
         isoPath: iso,
         user: TEMPLATE_BUILD_USER,

@@ -18,7 +18,7 @@ const GUID = /^\{[0-9A-F-]{36}\}$/;
 const PRODUCT_ID = /^[0-9A-Z-]{23}$/;
 const NT_KEY = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion';
 
-export function buildFirstBootScript(settings: FirstBootSettings, identity: WindowsIdentity, fingerprint: Fingerprint, profile: { id: string; name: string }): string {
+export function buildFirstBootScript(settings: FirstBootSettings, identity: WindowsIdentity, fingerprint: Fingerprint, profile: { id: string; name: string }, isoWallpaperName?: string): string {
   const valid =
     TIME_ZONE.test(settings.timeZone) && Number.isInteger(settings.geoId) &&
     GUID.test(identity.sqmMachineId) && GUID.test(identity.hwProfileGuid) && PRODUCT_ID.test(identity.productId) &&
@@ -39,7 +39,7 @@ export function buildFirstBootScript(settings: FirstBootSettings, identity: Wind
     `Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\SQMClient' -Name MachineId -Type String -Value '${identity.sqmMachineId}'`,
     `Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\IDConfigDB\\Hardware Profiles\\0001' -Name HwProfileGuid -Type String -Value '${identity.hwProfileGuid}'`,
     ...buildScreenResolutionLines(fingerprint),
-    ...buildProfileWallpaperLines(profile.name, profile.id, fingerprint),
+    ...buildProfileWallpaperLines(profile.name, profile.id, fingerprint, isoWallpaperName),
     ...buildVolumeIdLines(identity),
     ...buildGuestRegistryLines(fingerprint),
     '# Строка для проверки на хосте (COM1, если порт подключён).',

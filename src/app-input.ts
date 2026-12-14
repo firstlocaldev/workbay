@@ -141,16 +141,39 @@ export function parseProfileAction(raw: unknown, needsConfirm: boolean): { id: s
 /** Тело «Подготовить шаблон»: путь к ISO (сам файл проверит подготовка шаблона), выбранные программы (id из каталога; нет — набор «Обычный») и вариант Windows (lite|original; нет — lite). */
 export function parseTemplateInput(raw: unknown): { iso: string; apps?: string[]; variant: TemplateVariant } {
   const body = asBody(raw, ['iso', 'apps', 'variant']);
-  const variant = parseTemplateVariant(body['variant']);
-  const iso = text(body, 'iso', 'Путь к ISO', ISO_PATH_MAX_LENGTH, true).trim();
-  // Сетевые пути (\\сервер\папка) не принимаем: Windows при обращении к ним отправляет сети данные для входа.
+  return { iso: isoPathFromBody(body, true), ...templateChoiceFromBody(body) };
+}
+
+/** Путь к ISO из запроса. Сетевые пути (\\сервер\папка) не принимаем: Windows при обращении к ним отправляет сети данные для входа. */
+function isoPathFromBody(body: Body, required: boolean): string {
+  const iso = text(body, 'iso', 'Путь к ISO', ISO_PATH_MAX_LENGTH, required).trim();
   if (iso.startsWith('\\\\') || iso.startsWith('//')) throw bad('Сетевые пути не поддерживаются: скопируйте ISO на этот компьютер.');
+  return iso;
+}
+
+/** Выбранные программы (id из каталога; нет — набор «Обычный») и вариант Windows. */
+function templateChoiceFromBody(body: Body): { apps?: string[]; variant: TemplateVariant } {
+  const variant = parseTemplateVariant(body['variant']);
   const apps = body['apps'];
-  if (apps === undefined) return { iso, variant };
+  if (apps === undefined) return { variant };
   // Границы: массив строк не длиннее каталога; незнакомые id и «системные» отклоняет каталог (resolveAppSelection).
   if (!Array.isArray(apps) || apps.length > TEMPLATE_APPS.length) throw bad('Список программ выбран неверно.');
   const ids = resolveAppSelection(apps).filter((app) => !app.always).map((app) => app.id);
-  return { iso, apps: ids, variant };
+  return { apps: ids, variant };
+}
+
+/** Тело «Начать»: язык образа (код из таблицы), по желанию свой ISO, программы и вариант Windows. Адреса от окна не принимаются. */
+export function parseBuildInput(raw: unknown): { language: string; iso?: string; apps?: string[]; variant: TemplateVariant } {
+  const body = asBody(raw, ['language', 'iso', 'apps', 'variant']);
+  const language = windowsLanguageById(body['language']).id;
+  const iso = isoPathFromBody(body, false);
+  return { language, ...(iso !== '' ? { iso } : {}), ...templateChoiceFromBody(body) };
+}
+
+/** Тело действия, которое нужно подтвердить явно: только {confirm: true}. */
+export function parseConfirmInput(raw: unknown): void {
+  const body = asBody(raw, ['confirm']);
+  if (body['confirm'] !== true) throw new ProfileError('not-confirmed', 'Нужно подтверждение действия.');
 }
 
 /** Тело «Скачать образ с сайта Microsoft» и «Образ уже скачан?»: только код языка из таблицы; адреса от окна не принимаются. */

@@ -155,14 +155,15 @@ export function isVcRuntimeInstalled(): Promise<boolean> {
 const READ_STDIN = '[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))|ConvertFrom-Json';
 
 // Путь и параметры приходят только через stdin (JSON в base64), в текст скрипта не вставляются. Отказ в окне Windows — код 1223.
+// hidden — запущенная от администратора программа без видимого окна (для служебных команд; установщики показывают своё окно).
 const ELEVATED_SCRIPT =
-  `$d=${READ_STDIN}; try { $p=Start-Process -FilePath $d.path -ArgumentList $d.args -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } ` +
+  `$d=${READ_STDIN}; try { $s=@{FilePath=$d.path;ArgumentList=$d.args;Verb='RunAs';Wait=$true;PassThru=$true;ErrorAction='Stop'}; if ($d.hidden) { $s.WindowStyle='Hidden' }; $p=Start-Process @s; exit $p.ExitCode } ` +
   `catch { exit ${EXIT_CANCELLED} }`;
 
 /** Запуск файла от администратора через Windows (окно «Разрешить внесение изменений?»). */
-export function runElevated(file: string, args: readonly string[]): Promise<number> {
+export function runElevated(file: string, args: readonly string[], options: { hidden?: boolean } = {}): Promise<number> {
   return new Promise((resolve, reject) => {
-    const stdin = Buffer.from(JSON.stringify({ path: file, args: [...args] }), 'utf8').toString('base64');
+    const stdin = Buffer.from(JSON.stringify({ path: file, args: [...args], hidden: options.hidden === true }), 'utf8').toString('base64');
     const child = execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ELEVATED_SCRIPT],

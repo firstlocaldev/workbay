@@ -21,7 +21,7 @@ interface Reply {
 const calls: string[] = [];
 const stub: AppApi = {
   busy: false,
-  state: async () => ({ version: '1.2.3', fatal: null, fatalCode: null, template: true, warnings: [], images: [], defaultImage: null, keyboardLayouts: [], defaultKeyboardLayouts: [], appCatalog: appCatalogView(), windowsLanguages: [], profiles: [], job: null, lastJob: null }),
+  state: async () => ({ version: '1.2.3', fatal: null, fatalCode: null, template: true, warnings: [], hyperV: 'none', images: [], defaultImage: null, keyboardLayouts: [], defaultKeyboardLayouts: [], appCatalog: appCatalogView(), windowsLanguages: [], profiles: [], job: null, lastJob: null }),
   splitProxy: (raw) => { calls.push('splitProxy'); return { host: 'h', port: '1', username: '', password: '', echoed: raw } as never; },
   probe: async (raw) => { calls.push('probe'); return { ok: true, echoed: raw } as never; },
   checkProfile: async () => { calls.push('checkProfile'); return { ok: true } as never; },
@@ -37,6 +37,8 @@ const stub: AppApi = {
   reset: async () => ({ id: 'job4' }) as never,
   remove: async () => ({ id: 'job5' }) as never,
   buildTemplate: async () => ({ id: 'job6' }) as never,
+  buildWindows: async (raw) => { calls.push('buildWindows'); return { id: 'job6w', raw } as never; },
+  disableHyperV: async (raw) => { calls.push('disableHyperV'); return { id: 'job6h', raw } as never; },
   downloadIso: async (raw) => { calls.push('downloadIso'); return { id: 'job6i', raw } as never; },
   isoDownloaded: async () => ({ path: null }),
   openLink: (raw) => { calls.push(`openLink:${JSON.stringify(raw)}`); return { ok: true }; },
@@ -252,6 +254,22 @@ test('действия — только POST, чтение — только GET'
   assert.equal((await request({ method: 'PUT', path: '/api/state', headers: authed() })).status, 405);
   assert.equal((await request({ method: 'DELETE', path: '/api/profiles', headers: authed() })).status, 405);
   assert.equal((await request({ method: 'POST', path: '/app.js', headers: {}, body: '{}' })).status, 405);
+});
+
+test('«Начать» и «Выключить Hyper-V»: только POST с токеном и своим Origin; без токена и по GET действие не запускается; скрипт job-eta.js отдаётся', async () => {
+  calls.length = 0;
+  const own = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' };
+  for (const [name, call] of [['template/auto', 'buildWindows'], ['hyperv/disable', 'disableHyperV']] as const) {
+    assert.equal((await postJson(name, { language: 'ru-RU', confirm: true })).status, 202, name);
+    assert.deepEqual(calls.splice(0), [call]);
+    assert.equal((await request({ method: 'POST', path: `/api/${name}`, headers: { ...own }, body: '{}' })).status, 403, `${name}: без токена`);
+    assert.equal((await request({ method: 'POST', path: `/api/${name}`, headers: authed({ 'Content-Type': 'application/json', Origin: 'http://evil.example' }), body: '{}' })).status, 403, `${name}: чужой Origin`);
+    assert.equal((await request({ path: `/api/${name}`, headers: authed() })).status, 404, `${name}: GET`);
+    assert.deepEqual(calls, [], `${name}: ничего не запущено`);
+  }
+  const script = await request({ path: '/job-eta.js' });
+  assert.equal(script.status, 200);
+  assert.match(String(script.headers['content-type']), /javascript/);
 });
 
 // ---- ошибки ----
