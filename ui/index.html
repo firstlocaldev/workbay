@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru" data-app="workbay">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workbay</title>
+  <link rel="icon" href="/workbay.ico" type="image/x-icon">
+  <link rel="stylesheet" href="/shell/tokens.css">
+  <link rel="stylesheet" href="/shell/glass.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="space" aria-hidden="true"><i class="neb a"></i><i class="neb b"></i><i class="neb c"></i></div>
+  <div class="shell">
+  <header>
+    <div class="pillbar glass">
+      <div class="brand"><img class="logo" src="/workbay.ico" alt="" width="28" height="28"><h1 class="eyebrow wide">Workbay</h1></div>
+      <div class="stats" aria-label="Сводка">
+        <span class="pill"><i id="hs-run-dot" class="d off"></i><b id="hs-run-n">0</b><span>работают</span></span>
+        <span class="pill"><b id="hs-all-n">0</b><span>профилей</span></span>
+        <span class="pill" id="hs-disk" hidden><i class="d vi"></i><span>Диск</span><b id="hs-disk-n"></b><span>ГБ свободно</span></span>
+      </div>
+      <span class="sp"></span>
+      <div id="top"></div>
+    </div>
+    <p class="sub">Каждый профиль — отдельная система в виртуальной машине со своим прокси</p>
+  </header>
+
+  <div id="warnings" class="notice warn" hidden></div>
+  <div id="memory-warning" class="notice warn" hidden></div>
+
+  <main>
+    <!-- Нет VirtualBox -->
+    <section id="screen-fatal" class="card glass" hidden>
+      <h2>Не удаётся подключить VirtualBox</h2>
+      <p id="fatal-text"></p>
+      <p class="hint">Установите VirtualBox 7 и откройте Workbay снова.</p>
+    </section>
+
+    <!-- Нет VirtualBox: предлагаем поставить -->
+    <section id="screen-vbox" class="card glass" hidden>
+      <h2>Нужен VirtualBox</h2>
+      <p>Workbay запускает профили в VirtualBox — бесплатной программе виртуальных машин от Oracle. На этом компьютере её нет (или она старой версии).</p>
+      <p class="hint">Нажмите кнопку: Workbay скачает установщик с официального сайта VirtualBox, проверит контрольную сумму и подпись Oracle и запустит его. Windows один раз спросит разрешение — нажмите «Да».</p>
+      <div class="actions"><button id="vbox-install" type="button">Скачать и установить VirtualBox</button></div>
+      <p class="hint">Не получается? Скачайте VirtualBox 7 вручную с virtualbox.org, установите и откройте Workbay снова.</p>
+    </section>
+
+    <!-- Нет шаблона Windows: готовый образ или сборка из ISO -->
+    <section id="screen-template" class="card glass" hidden>
+      <h2>Откуда взять Windows для профилей</h2>
+      <p>Это делается один раз. Выберите способ.</p>
+
+      <label class="check"><input id="mode-ready" name="tpl-mode" type="radio" value="ready" checked> Готовый Windows (zip)</label>
+      <div id="tpl-ready">
+        <p class="hint">Вам дали файл с готовым облегчённым Windows (.zip или .ova). Workbay импортирует его как шаблон: 10–30 минут, без вашего участия.</p>
+        <label for="ready-path">Файл готового Windows</label>
+        <div class="row">
+          <input id="ready-path" type="text" placeholder="Например: D:\Downloads\Workbay-Windows.zip" autocomplete="off" spellcheck="false">
+          <button id="ready-pick" type="button" class="secondary">Выбрать файл…</button>
+        </div>
+        <div class="actions"><button id="import-start" type="button">Импортировать</button></div>
+        <p id="ready-found" class="hint" hidden><span>Найден файл рядом с программой:</span> <b id="ready-found-name" data-no-i18n></b></p>
+        <p id="import-error" class="error" hidden></p>
+      </div>
+
+      <label class="check"><input id="mode-iso" name="tpl-mode" type="radio" value="iso"> Собрать из образа Microsoft</label>
+      <div id="tpl-iso" hidden>
+        <p class="hint">Workbay соберёт Windows сама из официального образа Microsoft. Образ нужен один раз и ваша лицензия Windows 10.</p>
+        <ol class="hint how">
+          <li>Нажмите кнопку ниже: откроется официальная страница Microsoft.</li>
+          <li>Скачайте средство Microsoft, запустите его и выберите «ISO-файл» (Windows 10, 64-бит, любой язык). Файл весит около 5 ГБ.</li>
+          <li>Выберите скачанный файл ISO здесь, в поле ниже.</li>
+          <li>Нажмите «Подготовить шаблон»: это делается один раз и обычно занимает 30–40 минут (при включённом Hyper-V дольше). Окон Windows не будет, компьютером можно пользоваться.</li>
+        </ol>
+        <div class="actions"><button id="iso-download" type="button" class="secondary" data-link="windows10" title="Откроется в браузере">Открыть страницу загрузки Windows 10</button></div>
+        <label for="iso-path">Файл ISO</label>
+        <div class="row">
+          <input id="iso-path" type="text" placeholder="Например: D:\ISO\Win10_22H2_x64.iso" autocomplete="off" spellcheck="false">
+          <button id="iso-pick" type="button" class="secondary">Выбрать файл…</button>
+        </div>
+        <label>Программы в шаблоне</label>
+        <p class="hint">Firefox, 7-Zip и системные настройки ставятся всегда. Остальное — по вашему выбору: набор расставит галочки, их можно менять.</p>
+        <div id="app-presets" class="actions"></div>
+        <div id="app-groups" class="app-groups"></div>
+        <div class="actions"><button id="template-start" type="button">Подготовить шаблон</button></div>
+        <p id="template-error" class="error" hidden></p>
+      </div>
+
+      <p class="hint">Нужен другой образ виртуальной машины (.ova или .zip) со своим названием? Добавьте его отдельно.</p>
+      <div class="actions"><button id="image-open-first" type="button" class="secondary">Добавить образ…</button></div>
+    </section>
+
+    <!-- Список профилей -->
+    <section id="screen-main" hidden>
+      <div id="gauges" class="gauges"></div>
+      <div class="bar">
+        <h2>Профили</h2>
+        <div class="buttons">
+          <button id="image-open" type="button" class="secondary">Добавить образ…</button>
+          <button id="new-open" type="button">Новый профиль</button>
+        </div>
+      </div>
+      <div id="profiles"></div>
+      <p id="empty" class="hint" hidden>Профилей пока нет. Нажмите «Новый профиль».</p>
+
+      <!-- Новый профиль -->
+      <form id="new-form" class="card glass" hidden autocomplete="off">
+        <h2>Новый профиль</h2>
+        <label for="f-name">Имя профиля</label>
+        <input id="f-name" type="text" maxlength="100" placeholder="Например: Магазин 1" required>
+
+        <label for="f-image">Образ</label>
+        <select id="f-image"></select>
+        <p class="hint">Windows настраивается при первом запуске профиля; другие системы (например, Linux) запускаются как есть.</p>
+
+        <label>Раскладки клавиатуры</label>
+        <div id="f-layouts" class="layouts"></div>
+        <p class="hint">Первая отмеченная включена по умолчанию. Переключение: Alt+Shift или Win+Пробел. Регион и часовой пояс берутся из страны прокси.</p>
+
+        <label for="f-drive">Где хранить профиль</label>
+        <select id="f-drive"></select>
+        <p id="drive-hint" class="hint">Профилю нужно не меньше 60 ГБ свободного места.</p>
+
+        <div class="grid two">
+          <div>
+            <label for="f-mem">Память: <span id="f-mem-val"></span></label>
+            <input id="f-mem" type="range">
+          </div>
+          <div>
+            <label for="f-cpu">Ядра: <span id="f-cpu-val"></span></label>
+            <input id="f-cpu" type="range">
+          </div>
+        </div>
+        <p class="hint">Менять не обязательно: размер подобран по вашему компьютеру.</p>
+
+        <div class="grid">
+          <div>
+            <label for="f-scheme">Тип прокси</label>
+            <select id="f-scheme">
+              <option value="socks5">SOCKS5</option>
+              <option value="http">HTTP</option>
+            </select>
+            <p class="hint">HTTPS-прокси продавца — это HTTP.</p>
+          </div>
+          <div>
+            <label for="f-host">Адрес</label>
+            <input id="f-host" type="text" placeholder="IP или вся строка ip:port:логин:пароль" spellcheck="false" required>
+          </div>
+          <div>
+            <label for="f-port">Порт</label>
+            <input id="f-port" type="text" inputmode="numeric" placeholder="1080" maxlength="5" required>
+          </div>
+        </div>
+        <div class="grid two">
+          <div>
+            <label for="f-user">Логин</label>
+            <input id="f-user" type="text" spellcheck="false" autocomplete="off">
+          </div>
+          <div>
+            <label for="f-pass">Пароль</label>
+            <input id="f-pass" type="password" autocomplete="new-password">
+          </div>
+        </div>
+        <label class="check" id="udp-row"><input id="f-udp" type="checkbox"> Прокси умеет UDP <span class="hint">(если не уверены — не отмечайте)</span></label>
+
+        <div id="probe-result" class="notice" hidden></div>
+        <label class="check" id="unreachable-row" hidden><input id="f-unreachable" type="checkbox"> Создать, даже если прокси не отвечает</label>
+        <p id="new-error" class="error" hidden></p>
+
+        <div class="actions">
+          <button id="probe-btn" type="button" class="secondary">Проверить прокси</button>
+          <button id="create-btn" type="submit">Создать</button>
+          <button id="new-cancel" type="button" class="ghost">Отмена</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Добавить готовый образ -->
+  <section id="image-form" class="card glass" hidden>
+    <h2>Добавить образ</h2>
+    <p class="hint">Готовая виртуальная машина в файле .ova или в архиве .zip с одним .ova внутри. Любая система: Windows, Linux. Импорт большого образа занимает много минут.</p>
+    <label for="image-path">Файл образа</label>
+    <div class="row">
+      <input id="image-path" type="text" placeholder="Например: D:\Images\Ubuntu.ova" autocomplete="off" spellcheck="false">
+      <button id="image-pick" type="button" class="secondary">Выбрать файл…</button>
+    </div>
+    <label for="image-title">Название образа</label>
+    <input id="image-title" type="text" maxlength="60" placeholder="Например: Ubuntu 24.04" autocomplete="off">
+    <p id="image-error" class="error" hidden></p>
+    <div class="actions">
+      <button id="image-add" type="button">Добавить</button>
+      <button id="image-cancel" type="button" class="ghost">Отмена</button>
+    </div>
+  </section>
+
+  <!-- Ход долгой операции -->
+  <section id="job" class="card glass job" hidden>
+    <div class="job-head">
+      <span id="job-spinner" class="spinner"></span>
+      <strong id="job-title"></strong>
+    </div>
+    <div id="job-progress" hidden>
+      <p id="job-timer" class="hint"></p>
+      <progress id="job-bar" max="1" value="0"></progress>
+      <ul id="job-steps"></ul>
+      <p id="job-hint" class="hint">Окно можно свернуть — создание продолжится.</p>
+    </div>
+    <p id="job-message" hidden></p>
+    <p id="job-todo" hidden></p>
+    <details id="job-details">
+      <summary>Подробнее</summary>
+      <ol id="job-lines"></ol>
+    </details>
+    <div class="actions">
+      <button id="job-start" type="button" hidden>Запустить</button>
+      <button id="job-close" type="button" class="secondary" hidden>Закрыть</button>
+    </div>
+  </section>
+
+  <!-- Подтверждение -->
+  <div id="modal" class="modal" hidden>
+    <div class="card glass dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <div class="actions">
+        <button id="modal-ok" type="button" class="danger"></button>
+        <button id="modal-cancel" type="button" class="ghost">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="about">
+    <span>Workbay <span id="about-version" data-no-i18n></span> · by firstlocaldev</span>
+    <span class="dot" aria-hidden="true">·</span>
+    <button type="button" data-link="telegram" title="Откроется в браузере">Telegram</button>
+    <button type="button" data-link="github" title="Откроется в браузере">GitHub</button>
+  </footer>
+
+  </div>
+
+  <script src="/summary.js"></script>
+  <script src="/app.js"></script>
+  <script type="module" src="/page-i18n-boot.js" data-dict="/dict.json" data-toggle="#top" data-default-lang="auto" data-inject-style="false"></script>
+</body>
+</html>

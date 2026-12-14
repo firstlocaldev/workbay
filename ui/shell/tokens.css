@@ -1,0 +1,62 @@
+/* ОБЩАЯ ОБОЛОЧКА Квина и Контент-завода: токены (цвета, стекло, свет, отступы, шрифты, радиусы, тени).
+   Подключается одинаково: <link rel="stylesheet" href="/ui/tokens.css"> + /ui/glass.css. Свой css приложения — только своё и только через эти переменные.
+   Шрифты лежат рядом (OFL, см. OFL-*.txt), в интернет страница не ходит. Анимации — только transform/opacity. */
+@font-face{font-family:"Inter";font-weight:100 900;font-display:swap;src:url(/shell/inter-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Inter";font-weight:100 900;font-display:swap;src:url(/shell/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Exo 2";font-weight:100 900;font-display:swap;src:url(/shell/exo2-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Exo 2";font-weight:100 900;font-display:swap;src:url(/shell/exo2-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+:root{
+  /* цвета: фон космоса, текст, акценты (cy — Квин, am — Завод, vi — владелец/связь), статусы */
+  --bg:#04060f; --bg-2:#0a0d1a; --bg-3:#121b36;
+  --text:#f1f5ff; --text2:#c3cdea; --muted:#8d9bc4; --on-accent:#08112a;
+  --cy:#5ee7ff; --vi:#9b7bff; --am:#ffc65a; --or:#ff9d3c; --pk:#ff6fa8;
+  --ok:#4dffb0; --warm:var(--am); --hot:#ff5c72; --err:#ff7a8a; --off:#55608a;
+  --grad:linear-gradient(135deg,var(--accent),var(--accent-2));
+  --grad-am:linear-gradient(135deg,#ffe28f,var(--or));
+  --line:rgba(255,255,255,.12); --line-hi:rgba(255,255,255,.34);
+
+  /* отступы: шаг 8 px, всё кратно ему */
+  --u:8px; --s1:8px; --s2:16px; --s3:24px; --s4:32px;
+  /* радиусы */
+  --r-s:12px; --r-m:20px; --r-l:26px; --r-pill:99px;
+
+  /* шрифты: текст — Inter, заголовки и числа — Exo 2, подписи приборов — моно */
+  --font-ui:"Inter","Jost",system-ui,"Segoe UI",sans-serif;
+  --font-hud:"Exo 2","Inter",system-ui,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono","Cascadia Code","SF Mono",Consolas,"Courier New",monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+
+  /* стекло: три уровня глубины (панель, плавающая панель, всплывашка) и утопленная поверхность */
+  --blur:24px;
+  --glass-1:linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 55%,rgba(255,255,255,.06)),rgba(10,14,36,.34);
+  --glass-2:linear-gradient(155deg,rgba(255,255,255,.18),rgba(255,255,255,.05) 60%,rgba(255,255,255,.09)),rgba(16,22,52,.46);
+  --glass-3:linear-gradient(155deg,rgba(255,255,255,.24),rgba(255,255,255,.08)),rgba(20,28,62,.62);
+  --glass-solid:rgba(9,14,32,.94);
+  --well:rgba(5,8,22,.42);
+  --sh-1:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(255,255,255,.03),inset 0 -24px 48px -16px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.2),0 24px 64px -16px rgba(0,0,0,.55);
+  --sh-2:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -16px 32px -12px rgba(0,0,0,.3),0 4px 10px rgba(0,0,0,.25),0 30px 70px -18px rgba(0,0,0,.65);
+  --sh-3:inset 0 1px 0 rgba(255,255,255,.6),0 10px 20px rgba(0,0,0,.3),0 40px 90px -10px rgba(0,0,0,.75);
+  --glow-cy:0 0 30px -8px rgba(94,231,255,.45);
+  --glow-vi:0 0 30px -8px rgba(155,123,255,.5);
+  --glow-am:0 0 30px -8px rgba(255,170,60,.5);
+
+  /* цвет программы (по умолчанию Квин). Оболочка и окна берут только эти значения; у каждой программы свои, см. html[data-app] ниже */
+  --accent:#5ee7ff; --accent-2:#9b7bff; --accent-rgb:94,231,255; --accent-2-rgb:155,123,255;
+  --glow-accent:0 0 30px -8px rgba(var(--accent-rgb),.5);
+  --fog-1:#2a35ff; --fog-2:#00b4d8; --fog-3:#a31fb0;       /* три туманности фона */
+
+  /* цвет HUD-уголков панели (меняется на панели через --hc) */
+  --hc:rgba(var(--accent-rgb),.75);
+}
+
+/* цвет у каждой программы свой, как у её значка: <html data-app="kvin|factory|workbay|translator"> */
+html[data-app="kvin"]{--accent:#5ee7ff; --accent-2:#9b7bff; --accent-rgb:94,231,255; --accent-2-rgb:155,123,255; --fog-1:#2a35ff; --fog-2:#00b4d8; --fog-3:#a31fb0}
+html[data-app="factory"]{--accent:#ffc65a; --accent-2:#ff6fa8; --accent-rgb:255,198,90; --accent-2-rgb:255,111,168; --fog-1:#ff9d3c; --fog-2:#ff4f9a; --fog-3:#ffc65a}
+html[data-app="workbay"]{--accent:#a98bff; --accent-2:#5b8cff; --accent-rgb:169,139,255; --accent-2-rgb:91,140,255; --fog-1:#7a4dff; --fog-2:#3d6bff; --fog-3:#c04dff}
+html[data-app="translator"]{--accent:#36f0c0; --accent-2:#1fb8ff; --accent-rgb:54,240,192; --accent-2-rgb:31,184,255; --fog-1:#00b890; --fog-2:#1fb8ff; --fog-3:#14c46a}
+
+/* уважаем «меньше движения»: ни одной анимации и перехода */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

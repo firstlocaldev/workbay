@@ -1,0 +1,29 @@
+{
+  "name": "workbay",
+  "version": "1.0.2",
+  "private": true,
+  "description": "Separate Windows workspaces on one PC, each with its own proxy: one VirtualBox VM per profile",
+  "author": "firstlocaldev",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/firstlocaldev/workbay.git"
+  },
+  "homepage": "https://github.com/firstlocaldev/workbay",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "app": "node src/cli.ts app",
+    "app:shortcut": "node src/cli.ts app-shortcut",
+    "build:exe": "node build/build-exe.ts",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "resedit": "^3.1.1",
+    "typescript": "^5.9.0"
+  }
+}

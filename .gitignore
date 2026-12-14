@@ -1,0 +1,14 @@
+node_modules/
+dist/
+profiles/
+gateway-cache/
+*.apkovl.tar.gz
+*.iso
+*.ova
+*.vdi
+*.vmdk
+*.exe
+*.log
+.env
+.env.*
+*.local

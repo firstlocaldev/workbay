@@ -1,0 +1,89 @@
+/* ОБЩАЯ ОБОЛОЧКА: стеклянные панели, кромки, HUD-уголки, кнопки, чипы, карточки, точки статуса, слот подключения.
+   Только детали вида. Раскладка и своё — в css приложения. Цвета и размеры — из tokens.css. */
+svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.ic.s{width:16px;height:16px}
+
+/* стекло, три уровня: .glass (панель) < .g2 (плавающая) < .g3 (всплывашка); .well — утопленная поверхность */
+.glass{position:relative;background:var(--glass-1);backdrop-filter:blur(var(--blur)) saturate(180%);-webkit-backdrop-filter:blur(var(--blur)) saturate(180%);box-shadow:var(--sh-1)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.10) 28%,rgba(255,255,255,.02) 65%,rgba(255,255,255,.22));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.g2{background:var(--glass-2);box-shadow:var(--sh-2)}
+.g3{background:var(--glass-3);box-shadow:var(--sh-3)}
+.well{background:var(--well);border-radius:var(--r-m);box-shadow:inset 0 1px 3px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06)}
+.gcard{border-radius:var(--r-m);padding:var(--s2) var(--s3)}
+
+/* HUD-уголки как в макете «голографическое стекло»: два угла (слева сверху и справа снизу) цветом программы.
+   Рисуются сами у каждой .glass; <i class="brk"></i> внутри панели — то же самое для старой разметки (тогда свои не рисуются). Цвет — --hc */
+.brk,.glass::after{content:"";position:absolute;inset:8px;pointer-events:none;z-index:2;border-radius:inherit;transition:opacity .4s;
+  background:linear-gradient(var(--hc),var(--hc)) 0 0/14px 2px no-repeat,linear-gradient(var(--hc),var(--hc)) 0 0/2px 14px no-repeat,
+  linear-gradient(var(--hc),var(--hc)) 100% 100%/14px 2px no-repeat,linear-gradient(var(--hc),var(--hc)) 100% 100%/2px 14px no-repeat}
+.glass:has(>.brk)::after{display:none}
+
+/* прибор-кольцо: <div class="gauge" style="--v:.62"><svg class="gauge-ring">…</svg><span class="gauge-l"></span><b class="gauge-n"></b><svg class="gauge-spark"><polyline/></svg></div>
+   цвет прибора — color (кольцо и график берут currentColor); --v — доля 0..1 */
+.gauge{position:relative;display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto auto;column-gap:12px;padding:12px 14px;border-radius:var(--r-s);background:var(--well);box-shadow:inset 0 0 0 1px var(--line);color:var(--accent)}
+.gauge-ring{grid-row:1/3;width:44px;height:44px;transform:rotate(-90deg)}
+.gauge-ring .tr{fill:none;stroke:rgba(255,255,255,.1);stroke-width:3.5}
+.gauge-ring .fg{fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:calc(var(--v,0)*100) 100;filter:drop-shadow(0 0 4px currentColor)}
+.gauge-l{font:600 11px var(--font-hud);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);align-self:end}
+.gauge-n{font:700 20px var(--font-hud);color:var(--text);line-height:1.2}
+.gauge-spark{grid-column:1/3;height:20px;width:100%;margin-top:6px}
+.gauge-spark polyline{fill:none;stroke:currentColor;stroke-width:1.4;vector-effect:non-scaling-stroke;opacity:.8}
+.gauge[data-level="warm"]{color:var(--am)}
+.gauge[data-level="hot"]{color:var(--hot)}
+.gauge[data-level="none"]{color:var(--off)}
+.gauge[data-level="none"] .fg{filter:none}
+
+/* светящиеся точки статуса */
+.d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.d.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(77,255,176,.14),0 0 12px var(--ok)}
+.d.cy{background:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14),0 0 12px var(--accent)}
+.d.vi{background:var(--vi);box-shadow:0 0 0 3px rgba(155,123,255,.16),0 0 12px var(--vi)}
+.d.wa{background:var(--am);box-shadow:0 0 0 3px rgba(255,198,90,.14),0 0 12px var(--am)}
+.d.hot{background:var(--hot);box-shadow:0 0 0 3px rgba(255,92,114,.16),0 0 12px var(--hot)}
+.d.off{background:var(--off);box-shadow:none}
+.d.pulse{animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+
+/* чипы, плашки, кнопки */
+.pill{display:inline-flex;align-items:center;gap:var(--s1);padding:6px 14px;border-radius:var(--r-pill);font:500 13px var(--font-ui);color:var(--text2);background:rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07);white-space:nowrap}
+.pill b{color:var(--text);font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:var(--s1);padding:8px 14px;border-radius:var(--r-pill);border:0;font:500 13px var(--font-ui);letter-spacing:0;color:var(--text2);background:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.07);white-space:nowrap;cursor:pointer;transition:transform .25s var(--ease),background .25s,color .25s}
+.chip:hover{background:rgba(255,255,255,.17);color:var(--text);transform:translateY(-1px)}
+.chip:disabled{opacity:.5;cursor:default;transform:none}
+.chip b{color:var(--text);font-weight:600}
+.chip.pri{background:var(--grad);color:var(--on-accent);font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 20px -6px rgba(var(--accent-rgb),.6)}
+.chip.pri:hover{color:var(--on-accent)}
+.btn{display:inline-flex;align-items:center;gap:var(--s1);padding:10px 20px;border-radius:var(--r-pill);border:0;font:700 14px var(--font-hud);letter-spacing:.02em;color:var(--on-accent);background:var(--grad);cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px -4px rgba(var(--accent-rgb),.6);transition:transform .25s var(--ease),box-shadow .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 12px 32px -4px rgba(var(--accent-rgb),.75)}
+.btn.am{background:var(--grad-am);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 24px -4px rgba(255,160,60,.65)}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+.eyebrow{font:600 11px var(--font-hud);letter-spacing:.2em;text-transform:uppercase}
+.eyebrow.wide{letter-spacing:.5em}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:var(--r-pill);font:600 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent);background:rgba(var(--accent-rgb),.12);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.35)}
+
+/* полоса прогресса: .bar > i (ширина — --w); .bar.vi — фиолетовая; .bar.cy — бирюзовая; .bar.run — бегущий блик (когда процента нет) */
+.bar{height:6px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+.bar i{display:block;height:100%;width:var(--w,0%);border-radius:9px;background:linear-gradient(90deg,var(--am),var(--or),var(--am));background-size:200% 100%;animation:shine 2.4s linear infinite;box-shadow:0 0 14px rgba(255,170,60,.7);transition:width .6s var(--ease)}
+.bar.vi i{background:linear-gradient(90deg,var(--vi),var(--accent),var(--vi));background-size:200% 100%;box-shadow:0 0 14px rgba(155,123,255,.7)}
+.bar.cy i{background:linear-gradient(90deg,var(--accent),var(--accent-2),var(--accent));background-size:200% 100%;box-shadow:0 0 14px rgba(var(--accent-rgb),.6)}
+.bar.run i{width:100%;background:linear-gradient(90deg,transparent,var(--accent),transparent) no-repeat;background-size:40% 100%;animation:run 1.8s ease-in-out infinite}
+@keyframes shine{to{background-position:-200% 0}}
+@keyframes run{from{background-position:-40% 0}to{background-position:140% 0}}
+
+/* мини-шар (значок Квина) */
+.morb{display:inline-block;flex:none;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff 0,#bff6ff 8%,#4fd9ff 28%,#4a6bff 58%,#6a2bd6 85%);box-shadow:inset -4px -6px 10px rgba(30,6,110,.6),0 0 14px rgba(94,231,255,.8),0 0 30px rgba(140,100,255,.5);animation:breath 4s ease-in-out infinite}
+.morb.xs{width:14px;height:14px;box-shadow:0 0 10px rgba(94,231,255,.9)}
+.morb.sm{width:20px;height:20px}
+@keyframes breath{50%{transform:scale(1.08);filter:brightness(1.2)}}
+
+/* слот подключения модуля (module-slot.js): data-state = up | down | unknown */
+.slot{display:flex;align-items:center;gap:var(--s1);padding:3px 4px 3px 12px;border-radius:var(--r-pill);font:500 12px var(--font-ui);color:var(--text2);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);white-space:nowrap;min-width:0}
+.slot[hidden]{display:none}
+.slot b{color:var(--text);font-weight:600}
+.slot .yes,.slot .no,.slot .unk{display:none;align-items:center;gap:var(--s1);min-width:0}
+.slot .yes{padding-right:var(--s1)}
+.slot .unk{padding-right:var(--s1);color:var(--muted)}
+.slot[data-state="up"] .yes,.slot[data-state="down"] .no,.slot[data-state="unknown"] .unk{display:flex}
+.slot .chip{padding:4px 12px;font-size:12px}
