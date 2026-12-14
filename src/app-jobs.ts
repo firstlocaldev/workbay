@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { ProfileError } from './errors.ts';
 
-export type JobKind = 'create' | 'start' | 'stop' | 'reset' | 'delete' | 'resources' | 'files' | 'paste' | 'template' | 'image' | 'import' | 'vbox';
+export type JobKind = 'create' | 'start' | 'stop' | 'reset' | 'delete' | 'resources' | 'files' | 'paste' | 'template' | 'iso' | 'image' | 'import' | 'vbox';
 export type JobStatus = 'running' | 'done' | 'error';
 
 /** Задача для показа в окне. Только текст для человека: ни паролей, ни путей к секретам. */

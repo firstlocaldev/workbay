@@ -9,7 +9,7 @@ import { ProfileError } from './errors.ts';
 /** Всё, что окно может попросить у приложения. */
 export type AppApi = Pick<
   AppController,
-  'state' | 'splitProxy' | 'probe' | 'checkProfile' | 'create' | 'start' | 'stop' | 'reset' | 'remove' | 'buildTemplate' | 'importTemplate' | 'installVirtualBox' | 'pickIso' | 'pickFolder' | 'pickImage' | 'nearbyImages' | 'openLink' | 'importImage' | 'sendFiles' | 'removeFiles' | 'pasteText' | 'drives' | 'setResources' | 'busy'
+  'state' | 'splitProxy' | 'probe' | 'checkProfile' | 'create' | 'start' | 'stop' | 'reset' | 'remove' | 'buildTemplate' | 'downloadIso' | 'isoDownloaded' | 'importTemplate' | 'installVirtualBox' | 'pickIso' | 'pickFolder' | 'pickImage' | 'nearbyImages' | 'openLink' | 'importImage' | 'sendFiles' | 'removeFiles' | 'pasteText' | 'drives' | 'setResources' | 'busy'
 >;
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -254,6 +254,8 @@ export class AppServer {
       case 'profiles/reset': limited(this.actions); return { status: 202, body: await api.reset(body) };
       case 'profiles/resources': limited(this.actions); return { status: 202, body: await api.setResources(body) };
       case 'profiles/delete': limited(this.actions); return { status: 202, body: await api.remove(body) };
+      case 'iso/download': limited(this.actions); return { status: 202, body: await api.downloadIso(body) };
+      case 'iso/ready': limited(this.actions); return { status: 200, body: await api.isoDownloaded(body) };
       case 'template': limited(this.actions); return { status: 202, body: await api.buildTemplate(body) };
       default: return { status: 404, body: { error: 'Не найдено.' } };
     }

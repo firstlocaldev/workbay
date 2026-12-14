@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { TEMPLATE_CPUS, TEMPLATE_ISO_MIN_BYTES, TEMPLATE_MEMORY_MB, TEMPLATE_SYSPREP_MARKER, TEMPLATE_VM_NAME } from '../src/constants.ts';
@@ -12,6 +13,8 @@ import { parseTemplateInput } from '../src/app-input.ts';
 import { parseCommand } from '../src/cli.ts';
 import { buildTemplatePostInstallScript, removeAppsCommand, REMOVED_APP_PACKAGES } from '../src/template-script.ts';
 import { checkedWindowsIso, installLocale, TemplateBuilder, type TemplateBuilderDeps } from '../src/template.ts';
+import { buildGuestSetupScript } from '../src/template-guest-script.ts';
+import { WINDOWS_LANGUAGES, windowsImageTitles } from '../src/windows-choice.ts';
 import { unattendedDetectArgs, unattendedInstallArgs, type UnattendedInstallOptions } from '../src/vbox-commands.ts';
 import { parseDvdSlots, parseMachineReadable, parseUnattendedDetect } from '../src/vbox-parse.ts';
 import type { DetectedWindows } from '../src/vbox-parse.ts';
@@ -176,7 +179,7 @@ interface TemplateHarness {
   calls: string[];
   home: string;
   registered: ImageInfo[];
-  seen: { passwordFileExisted?: boolean; scriptExisted?: boolean; passwordInArgs?: boolean; appsIso?: string; isoEntries?: string[]; isoLabel?: string; requested?: readonly TemplateApp[]; script?: string; layout?: string; resources?: { memoryMb: number; cpus: number } };
+  seen: { passwordFileExisted?: boolean; scriptExisted?: boolean; passwordInArgs?: boolean; appsIso?: string; isoEntries?: string[]; isoLabel?: string; requested?: readonly TemplateApp[]; script?: string; postinstall?: string; layout?: string; resources?: { memoryMb: number; cpus: number } };
 }
 
 async function templateHarness(options: { markerInLog?: boolean; existing?: boolean; detected?: Partial<DetectedWindows>; installFails?: boolean; timeoutMs?: number; buildResources?: () => { memoryMb: number; cpus: number }; freeDiskGb?: () => Promise<number>; neverStops?: boolean; badInstaller?: boolean; registerFails?: boolean } = {}): Promise<TemplateHarness> {
@@ -199,6 +202,7 @@ async function templateHarness(options: { markerInLog?: boolean; existing?: bool
       seen.passwordFileExisted = existsSync(o.passwordFile);
       seen.scriptExisted = existsSync(o.postInstallTemplate);
       seen.passwordInArgs = JSON.stringify(o).includes(await readFile(o.passwordFile, 'utf8'));
+      seen.postinstall = await readFile(o.postInstallTemplate, 'utf8');
       if (options.installFails) throw new ProfileError('vbox-failed', 'VirtualBox не выполнил команду «unattended».');
     },
     attachExtraDvd: async (_name, iso) => {
@@ -266,7 +270,7 @@ test('шаблон: после сборки образ записан в кат�
   const iso = await fakeIso();
   const ok = await templateHarness();
   await ok.builder.build(iso);
-  assert.deepEqual(ok.registered, [{ id: TEMPLATE_VM_NAME, title: 'Windows 10 · 2026-12-14', os: 'windows', createdAt: '2026-12-14T08:00:00.000Z' }]);
+  assert.deepEqual(ok.registered, [{ id: TEMPLATE_VM_NAME, title: 'Windows 10 · English (US) · Облегчённая · 2026-12-14', titleEn: 'Windows 10 · English (US) · Lightweight · 2026-12-14', os: 'windows', createdAt: '2026-12-14T08:00:00.000Z' }]);
   const failing = await templateHarness({ registerFails: true });
   await failing.builder.build(iso);
   const broken = await templateHarness({ installFails: true });
@@ -401,9 +405,9 @@ test('выбор: порядок по каталогу, повторы убир�
 });
 
 test('окно: тело «template» — apps необязательны; список не длиннее каталога; незнакомые id и не-массив — отказ; лишние поля — отказ', () => {
-  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso' }), { iso: 'C:\\a.iso' });
-  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso', apps: ['vlc'] }), { iso: 'C:\\a.iso', apps: ['vlc'] });
-  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso', apps: [] }), { iso: 'C:\\a.iso', apps: [] });
+  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso' }), { iso: 'C:\\a.iso', variant: 'lite' });
+  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso', apps: ['vlc'] }), { iso: 'C:\\a.iso', apps: ['vlc'], variant: 'lite' });
+  assert.deepEqual(parseTemplateInput({ iso: 'C:\\a.iso', apps: [] }), { iso: 'C:\\a.iso', apps: [], variant: 'lite' });
   for (const apps of [['calc'], 'vlc', { 0: 'vlc' }, 7, ['vlc', 5], ['firefox'], new Array(TEMPLATE_APPS.length + 1).fill('vlc')]) {
     assert.throws(() => parseTemplateInput({ iso: 'C:\\a.iso', apps }), (e: unknown) => e instanceof ProfileError && e.code === 'bad-input', JSON.stringify(apps));
   }
@@ -466,4 +470,128 @@ test('Firefox остаётся браузером по умолчанию при
   await h.builder.build(iso, undefined, []);
   assert.ok(h.seen.script?.includes('FirefoxHTML-') && h.seen.script?.includes('Import-DefaultAppAssociations'));
   assert.ok(h.seen.script?.includes("$desktopKept = @('Firefox')"));
+});
+
+// ---- вариант Windows: «Облегчённая» (lite) и «Оригинальная» (original) ----
+
+/** Только «облегчение»: телеметрия, реклама, службы, приложения магазина (cmd при первом входе). */
+const LITE_ONLY_POSTINSTALL = ['AllowTelemetry', 'DisableWindowsConsumerFeatures', 'DisableWebSearch', 'EnableFeeds', 'DisableFileSyncNGSC', 'NoStartMenuMorePrograms', 'DiagTrack', 'Compatibility Appraiser', 'Remove-AppxProvisionedPackage'];
+/** Обязательное для сборки: обновления без перезагрузок, запуск скрипта программ, отметка и sysprep, ветка сбоя. */
+const REQUIRED_POSTINSTALL = ['NoAutoUpdate', 'AUOptions', 'NoAutoRebootWithLoggedOnUsers', 'workbay-setup.ps1', 'sysprep.exe /generalize /oobe', TEMPLATE_SYSPREP_MARKER, ':failed'];
+/** Только внешний вид и «облегчение» в скрипте гостя: куст Default (тема, Пуск, панель), браузер по умолчанию, политики браузеров, обои, курсоры, OneDrive, плитки. */
+const LITE_ONLY_GUEST = ['reg load', 'AppsUseLightTheme', 'SearchboxTaskbarMode', 'Import-DefaultAppAssociations', 'policies.json', 'initial_preferences', 'Policies\\Google\\Chrome', 'OneDriveSetup', 'LayoutModification.xml', 'Control Panel\\Desktop', 'Control Panel\\Cursors', '$desktopKept', '$runRemoved'];
+const REQUIRED_GUEST = ['foreach ($a in $apps)', 'Start-Process -FilePath $prog', '$failed', 'workbay-report.txt', '=== FAILED', 'MakeLink', "Log 'setup done'"];
+
+test('вариант: облегчённая по умолчанию — те же скрипты, что и раньше, со всем «облегчением»; обязательное на месте', () => {
+  assert.equal(buildTemplatePostInstallScript(), buildTemplatePostInstallScript('lite'));
+  assert.equal(buildGuestSetupScript(), buildGuestSetupScript({ variant: 'lite' }));
+  const cmd = buildTemplatePostInstallScript('lite');
+  for (const mark of [...LITE_ONLY_POSTINSTALL, ...REQUIRED_POSTINSTALL]) assert.ok(cmd.includes(mark), `lite: нет «${mark}» в postinstall`);
+  const guest = buildGuestSetupScript({ variant: 'lite', wallpaperName: 'wallpaper.jpg', cursors: { files: ['a.cur'], roles: [{ role: 'Arrow', file: 'a.cur' }] } });
+  for (const mark of [...LITE_ONLY_GUEST, ...REQUIRED_GUEST]) assert.ok(guest.includes(mark), `lite: нет «${mark}» в скрипте гостя`);
+});
+
+test('вариант: оригинальная — в postinstall нет ни одного шага облегчения, обязательные на месте', () => {
+  const cmd = buildTemplatePostInstallScript('original');
+  for (const mark of LITE_ONLY_POSTINSTALL) assert.ok(!cmd.includes(mark), `original: лишнее «${mark}»`);
+  for (const mark of REQUIRED_POSTINSTALL) assert.ok(cmd.includes(mark), `original: нет обязательного «${mark}»`);
+  assert.ok(!/sc config|schtasks \/change/.test(cmd), 'службы и задачи не трогаем');
+  // Порядок обязательного тот же: сначала скрипт программ и код его выхода, потом файлы ответов и sysprep.
+  const lines = cmd.split(/\r?\n/);
+  const run = lines.findIndex((l) => l.startsWith('powershell ') && l.includes('workbay-setup.ps1'));
+  assert.equal(lines[run + 1], 'set WB_RC=%errorlevel%');
+  assert.ok(cmd.indexOf('sysprep.exe') > cmd.indexOf('del /f /q'));
+});
+
+test('вариант: оригинальная — скрипт гостя без внешнего вида, даже если переданы обои и курсоры; программы и отчёт на месте', () => {
+  const apps = resolveAppSelection(['chrome', 'telegram'], 'original');
+  const guest = buildGuestSetupScript({ variant: 'original', apps, wallpaperName: 'wallpaper.jpg', cursors: { files: ['a.cur'], roles: [{ role: 'Arrow', file: 'a.cur' }] } });
+  for (const mark of LITE_ONLY_GUEST) assert.ok(!guest.includes(mark), `original: лишнее «${mark}»`);
+  for (const mark of REQUIRED_GUEST) assert.ok(guest.includes(mark), `original: нет обязательного «${mark}»`);
+  assert.ok(!guest.includes('TaskbarX') && !guest.includes('firefox') && !guest.includes('7zip'), 'системные «всегда»-программы облегчённой не ставятся');
+  assert.ok(guest.includes("Id='chrome'") && guest.includes("Id='telegram'"), 'выбранные программы ставятся');
+  assert.ok(!guest.includes('wallpaper.jpg') && !guest.includes('a.cur'));
+  assert.doesNotThrow(() => buildGuestSetupScript({ variant: 'original', apps: [] }), 'без программ тоже собирается');
+});
+
+test('вариант: оба скрипта разбираются настоящим PowerShell без ошибок', async () => {
+  const dir = await mkdtemp(path.join(root, 'ps-var-'));
+  for (const variant of ['lite', 'original'] as const) {
+    const file = path.join(dir, `${variant}.ps1`);
+    await writeFile(file, buildGuestSetupScript({ variant, apps: resolveAppSelection(['chrome', 'vscode'], variant) }));
+    const parser = '$e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($env:WB_PS_FILE,[ref]$t,[ref]$e); if($e.Count -gt 0){$e|ForEach-Object{$_.Message};exit 1}';
+    const out = await new Promise<{ code: number; text: string }>((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', parser], { env: { ...process.env, WB_PS_FILE: file }, windowsHide: true }, (error, stdout) => resolve({ code: error ? 1 : 0, text: stdout }));
+    });
+    assert.equal(out.code, 0, `${variant}: ${out.text}`);
+  }
+});
+
+test('вариант: выбор программ — «всегда»-программы только в облегчённой; оригинальная ставит одно отмеченное', () => {
+  assert.deepEqual(resolveAppSelection(['chrome']).map((a) => a.id), ['firefox', 'chrome', '7zip', 'taskbarx']);
+  assert.deepEqual(resolveAppSelection(['chrome'], 'lite').map((a) => a.id), ['firefox', 'chrome', '7zip', 'taskbarx']);
+  assert.deepEqual(resolveAppSelection(['chrome', 'vlc'], 'original').map((a) => a.id), ['chrome', 'vlc']);
+  assert.deepEqual(resolveAppSelection([], 'original'), []);
+  assert.throws(() => resolveAppSelection(['firefox'], 'original'), (e: unknown) => e instanceof ProfileError && e.code === 'bad-input');
+});
+
+test('сборка original: ни облегчения, ни вида; обои и курсоры из папки данных не читаются; название «Оригинальная»', async () => {
+  const iso = await fakeIso();
+  const h = await templateHarness();
+  // Битый файл обоев: в «облегчённой» это отказ до создания ВМ, в «оригинальной» файл не читается вовсе.
+  await writeFile(path.join(h.home, 'wallpaper.jpg'), 'not a picture');
+  await h.builder.build(iso, undefined, ['chrome'], { variant: 'original' });
+  assert.deepEqual(h.seen.requested?.map((a) => a.id), ['chrome']);
+  assert.ok(h.seen.isoEntries?.includes('workbay-setup.ps1'));
+  assert.ok(!h.seen.isoEntries?.includes('LayoutModification.xml'), 'плитки Пуска и панель не нужны');
+  assert.ok(!h.seen.isoEntries?.some((e) => e.startsWith('wallpaper') || e.startsWith('cursors')));
+  for (const mark of LITE_ONLY_POSTINSTALL) assert.ok(!h.seen.postinstall?.includes(mark), mark);
+  for (const mark of LITE_ONLY_GUEST) assert.ok(!h.seen.script?.includes(mark), mark);
+  for (const mark of REQUIRED_POSTINSTALL) assert.ok(h.seen.postinstall?.includes(mark), mark);
+  assert.deepEqual(h.registered.map((r) => [r.title, r.titleEn]), [['Windows 10 · English (US) · Оригинальная · 2026-12-14', 'Windows 10 · English (US) · Original · 2026-12-14']]);
+  const lite = await templateHarness();
+  await writeFile(path.join(lite.home, 'wallpaper.jpg'), 'not a picture');
+  await assert.rejects(lite.builder.build(iso), (e: unknown) => e instanceof ProfileError && e.code === 'bad-wallpaper');
+});
+
+test('сборка lite: плитки Пуска и «облегчение» на месте; название по языку самого ISO (русский ISO → «Русский»)', async () => {
+  const iso = await fakeIso();
+  const h = await templateHarness({ detected: { language: 'ru-RU' } });
+  await h.builder.build(iso, undefined, undefined, { variant: 'lite' });
+  assert.ok(h.seen.isoEntries?.includes('LayoutModification.xml'));
+  for (const mark of LITE_ONLY_POSTINSTALL) assert.ok(h.seen.postinstall?.includes(mark), mark);
+  assert.equal(h.registered[0]?.title, 'Windows 10 · Русский · Облегчённая · 2026-12-14');
+  assert.equal(h.registered[0]?.titleEn, 'Windows 10 · Русский · Lightweight · 2026-12-14');
+});
+
+test('названия образов: по всем языкам и вариантам укладываются в 60 знаков вместе с датой; язык не из таблицы — как у VirtualBox, но не длиннее 20 знаков', () => {
+  for (const language of WINDOWS_LANGUAGES) {
+    for (const variant of ['lite', 'original'] as const) {
+      const titles = windowsImageTitles(language.id, variant, new Date('2026-12-14T00:00:00.000Z'));
+      for (const title of [titles.ru, titles.en]) {
+        assert.ok(title.length <= 60, `${title} (${title.length})`);
+        assert.ok(title.endsWith('2026-12-14') && title.startsWith('Windows 10 · '));
+      }
+    }
+  }
+  const odd = windowsImageTitles('x'.repeat(100), 'lite', new Date('2026-12-14T00:00:00.000Z'));
+  assert.ok(odd.ru.length <= 60 && odd.ru.endsWith('2026-12-14'));
+  assert.equal(windowsImageTitles('', 'lite', new Date('2026-12-14T00:00:00.000Z')).en, 'Windows 10 · Windows · Lightweight · 2026-12-14');
+});
+
+test('окно: вариант в теле «template» — только lite или original; остальное — отказ', () => {
+  assert.equal(parseTemplateInput({ iso: 'C:\\a.iso', variant: 'original' }).variant, 'original');
+  assert.equal(parseTemplateInput({ iso: 'C:\\a.iso', variant: 'lite', apps: ['vlc'] }).variant, 'lite');
+  for (const variant of ['', 'Original', 'fast', 'lite ', 5, null, {}, ['lite'], true]) {
+    assert.throws(() => parseTemplateInput({ iso: 'C:\\a.iso', variant }), (e: unknown) => e instanceof ProfileError && e.code === 'bad-input', JSON.stringify(variant));
+  }
+});
+
+test('CLI: --variant=lite|original передаётся; без флага вариант не указан (по умолчанию lite); мусор, повтор и флаг у другой команды — ошибка', () => {
+  assert.deepEqual(parseCommand(['template', 'C:\\a.iso']), { kind: 'template', iso: 'C:\\a.iso' });
+  assert.deepEqual(parseCommand(['template', 'C:\\a.iso', '--variant=original']), { kind: 'template', iso: 'C:\\a.iso', variant: 'original' });
+  assert.deepEqual(parseCommand(['template', 'C:\\a.iso', '--variant=lite', '--apps=vlc']), { kind: 'template', iso: 'C:\\a.iso', apps: ['vlc'], variant: 'lite' });
+  for (const argv of [['template', 'C:\\a.iso', '--variant='], ['template', 'C:\\a.iso', '--variant=fast'], ['template', 'C:\\a.iso', '--variant=ORIGINAL'], ['template', 'C:\\a.iso', '--variant=lite', '--variant=original'], ['list', '--variant=lite'], ['create', 'x', '--variant=lite']]) {
+    assert.throws(() => parseCommand(argv), (e: unknown) => e instanceof ProfileError && e.code === 'usage', argv.join(' '));
+  }
 });

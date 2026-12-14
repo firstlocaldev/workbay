@@ -9,6 +9,7 @@ import type { ProxyScheme } from './proxy.ts';
 import { buildProxyUrl, checkHost, checkPassword, checkPort, checkUsername } from './proxy-prompt.ts';
 import { resolveAppSelection, TEMPLATE_APPS } from './template-apps.ts';
 import { splitProxyLine, trimProxyField, type ProxyLineParts } from './proxy-line.ts';
+import { parseTemplateVariant, windowsLanguageById, type TemplateVariant } from './windows-choice.ts';
 
 /** Проверка тел запросов окна. Тексты ошибок — для человека и никогда не содержат введённый пароль. */
 
@@ -137,18 +138,25 @@ export function parseProfileAction(raw: unknown, needsConfirm: boolean): { id: s
   return { id };
 }
 
-/** Тело «Подготовить шаблон»: путь к ISO (сам файл проверит подготовка шаблона) и выбранные программы (id из каталога; нет — набор «Обычный»). */
-export function parseTemplateInput(raw: unknown): { iso: string; apps?: string[] } {
-  const body = asBody(raw, ['iso', 'apps']);
+/** Тело «Подготовить шаблон»: путь к ISO (сам файл проверит подготовка шаблона), выбранные программы (id из каталога; нет — набор «Обычный») и вариант Windows (lite|original; нет — lite). */
+export function parseTemplateInput(raw: unknown): { iso: string; apps?: string[]; variant: TemplateVariant } {
+  const body = asBody(raw, ['iso', 'apps', 'variant']);
+  const variant = parseTemplateVariant(body['variant']);
   const iso = text(body, 'iso', 'Путь к ISO', ISO_PATH_MAX_LENGTH, true).trim();
   // Сетевые пути (\\сервер\папка) не принимаем: Windows при обращении к ним отправляет сети данные для входа.
   if (iso.startsWith('\\\\') || iso.startsWith('//')) throw bad('Сетевые пути не поддерживаются: скопируйте ISO на этот компьютер.');
   const apps = body['apps'];
-  if (apps === undefined) return { iso };
+  if (apps === undefined) return { iso, variant };
   // Границы: массив строк не длиннее каталога; незнакомые id и «системные» отклоняет каталог (resolveAppSelection).
   if (!Array.isArray(apps) || apps.length > TEMPLATE_APPS.length) throw bad('Список программ выбран неверно.');
   const ids = resolveAppSelection(apps).filter((app) => !app.always).map((app) => app.id);
-  return { iso, apps: ids };
+  return { iso, apps: ids, variant };
+}
+
+/** Тело «Скачать образ с сайта Microsoft» и «Образ уже скачан?»: только код языка из таблицы; адреса от окна не принимаются. */
+export function parseIsoLanguageInput(raw: unknown): { language: string } {
+  const body = asBody(raw, ['language']);
+  return { language: windowsLanguageById(body['language']).id };
 }
 
 /** Тело «Импортировать готовый Windows»: путь к .zip/.ova; сам файл проверит импорт. */

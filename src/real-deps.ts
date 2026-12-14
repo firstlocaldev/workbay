@@ -27,6 +27,7 @@ import { ProfilePaster } from './paste-text.ts';
 import { createMicrosoftSignatureCheck, createOracleSignatureCheck } from './installer-signature.ts';
 import { downloadFile, downloadText, verifySha256File } from './gateway-image.ts';
 import { VBoxInstaller, isVcRuntimeInstalled, runElevated } from './virtualbox-installer.ts';
+import { BYTES_PER_GB, WindowsIsoSource } from './windows-iso-download.ts';
 
 /** Настоящие зависимости: VirtualBox, DPAPI, рабочий стол. Ход долгих операций (шлюз, шаблон, первый запуск) идёт в progress. */
 export async function createServiceDeps(progress: (line: string) => void): Promise<ServiceDeps> {
@@ -47,6 +48,7 @@ export async function createServiceDeps(progress: (line: string) => void): Promi
     paste: new ProfilePaster({ vbox, readClipboard: readHostClipboard }),
     template: new TemplateBuilder({ vbox, home, vmsFolder, installers: new InstallerProvider({ cacheDir: path.join(home, INSTALLER_CACHE_DIR_NAME), progress }), images, buildResources: () => pickTemplateBuildResources(os.availableParallelism(), os.freemem() / MB_PER_GB ** 2), freeDiskGb: async () => (await detectHost(vmsFolder)).freeDiskGb, progress }),
     templateImport: new TemplateImporter({ vbox, home, vmsFolder, progress }),
+    windowsIso: new WindowsIsoSource({ home, progress, freeBytes: async () => (await detectHost(home)).freeDiskGb * BYTES_PER_GB }),
     images,
     imageImport: new ImageImporter({ vbox, images, home, vmsFolder, progress }),
     detectHost: () => detectHost(home),

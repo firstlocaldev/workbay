@@ -43,6 +43,8 @@ interface Options {
   gate?: Promise<void>;
   /** Диск папки данных почти полон (48 ГБ). */
   dataDiskFull?: boolean;
+  /** Скачивание ISO с сайта Microsoft (нет — служба его не имеет). */
+  windowsIso?: ServiceDeps['windowsIso'];
 }
 
 async function setup(options: Options = {}) {
@@ -52,6 +54,7 @@ async function setup(options: Options = {}) {
   const vboxCalls: string[] = [];
   const probes: string[] = [];
   const folders: string[] = [];
+  const builds: Array<{ iso: string; apps?: readonly string[]; variant?: string }> = [];
   const drives = { list: DRIVES, calls: 0 };
   const record = async (name: string, ...rest: string[]) => {
     vboxCalls.push([name, ...rest].join(' '));
@@ -100,7 +103,13 @@ async function setup(options: Options = {}) {
       remove: async (p: { id: string }) => { await record('removeFiles', p.id); return 'Диск убран.'; },
     },
     ...fakeImageDeps(options.template === false ? [] : undefined),
-    template: { build: async (iso: string) => record('template', iso) },
+    template: {
+      build: async (iso: string, _step, apps, choice) => {
+        builds.push({ iso, ...(apps ? { apps } : {}), ...(choice?.variant ? { variant: choice.variant } : {}) });
+        return record('template', iso);
+      },
+    },
+    ...(options.windowsIso ? { windowsIso: options.windowsIso } : {}),
     templateImport: { import: async () => undefined },
     detectHost: async () => (options.dataDiskFull ? { ...GOOD_HOST, freeDiskGb: 48 } : GOOD_HOST),
     vmsFolder: 'D:\\workbay\\vms',
@@ -122,7 +131,7 @@ async function setup(options: Options = {}) {
     installVirtualBox: async (progress) => { progress('install'); record('vbox-install'); return 'VirtualBox установлен.'; },
     findNearbyImages: async () => [],
   });
-  return { controller, store, history, vboxCalls, probes, home, folders, drives };
+  return { controller, store, history, vboxCalls, probes, home, folders, drives, builds };
 }
 
 async function settle(controller: AppController): Promise<AppState> {
@@ -531,4 +540,75 @@ test('создание: подмена диска (путь, «D:», чужая 
   assert.equal(state.lastJob?.status, 'error');
   assert.deepEqual(s.folders, []);
   assert.deepEqual(await s.store.list(), []);
+});
+
+// ---- выбор Windows: вариант, язык, скачивание образа ----
+
+test('шаблон: вариант из окна доходит до сборки (нет — облегчённая); незнакомый вариант отвергается до задачи', async () => {
+  const s = await setup({ template: false });
+  for (const variant of ['fast', 'LITE', 5, null, {}, ['original']]) {
+    await rejected(Promise.resolve().then(() => s.controller.buildTemplate({ iso: 'D:\\a.iso', variant })));
+  }
+  assert.equal(s.builds.length, 0);
+  await s.controller.buildTemplate({ iso: 'D:\\a.iso', variant: 'original' });
+  await settle(s.controller);
+  await s.controller.buildTemplate({ iso: 'D:\\b.iso' });
+  await settle(s.controller);
+  assert.deepEqual(s.builds.map((b) => [b.iso, b.variant]), [['D:\\a.iso', 'original'], ['D:\\b.iso', 'lite']]);
+});
+
+test('состояние: языки Windows для окна — код и название, без имён Microsoft и адресов', async () => {
+  const s = await setup({ template: false });
+  const { windowsLanguages } = await s.controller.state();
+  assert.deepEqual(windowsLanguages.map((l) => l.id), ['en-US', 'en-GB', 'ru-RU', 'uk-UA', 'de-DE', 'fr-FR', 'es-ES', 'pl-PL', 'pt-BR', 'it-IT', 'tr-TR']);
+  assert.deepEqual(Object.keys(windowsLanguages[0]!).sort(), ['id', 'label']);
+  assert.ok(!JSON.stringify(windowsLanguages).includes('http'));
+});
+
+test('скачивание ISO: язык только из таблицы; запускается задачей; «уже скачан» отдаёт путь; лишние поля и адреса — отказ', async () => {
+  const downloads: string[] = [];
+  const s = await setup({
+    template: false,
+    windowsIso: {
+      download: async (language: unknown) => { downloads.push(String(language)); return `D:\\data\\windows-iso\\${language}.iso`; },
+      existing: async (language: unknown) => (language === 'ru-RU' ? 'D:\\data\\windows-iso\\ru-RU.iso' : null),
+    },
+  });
+  for (const body of [{}, { language: '' }, { language: 'xx-XX' }, { language: '../ru-RU' }, { language: 5 }, { language: null }, { language: 'ru-RU', url: 'https://evil.example/a.iso' }, { language: 'ru-RU', host: 'x' }]) {
+    await rejected(Promise.resolve().then(() => s.controller.downloadIso(body)));
+    await rejected(s.controller.isoDownloaded(body));
+  }
+  assert.deepEqual(downloads, []);
+  const job = await s.controller.downloadIso({ language: 'ru-RU' });
+  assert.equal(job.kind, 'iso');
+  const state = await settle(s.controller);
+  assert.equal(state.lastJob?.status, 'done');
+  assert.deepEqual(downloads, ['ru-RU']);
+  assert.deepEqual(await s.controller.isoDownloaded({ language: 'ru-RU' }), { path: 'D:\\data\\windows-iso\\ru-RU.iso' });
+  assert.deepEqual(await s.controller.isoDownloaded({ language: 'en-US' }), { path: null });
+});
+
+test('скачивание ISO: служба без загрузчика и сбой Microsoft — понятная ошибка задачи, а не падение', async () => {
+  const none = await setup({ template: false });
+  await none.controller.downloadIso({ language: 'en-US' });
+  const failed = await settle(none.controller);
+  assert.equal(failed.lastJob?.status, 'error');
+  assert.equal(failed.lastJob?.errorCode, 'iso-unavailable');
+  const blocked = await setup({
+    template: false,
+    windowsIso: {
+      download: async () => { throw new ProfileError('iso-blocked', 'Microsoft не отдаёт файл из вашей страны. Включите VPN и нажмите ещё раз — или скачайте ISO вручную и укажите файл.'); },
+      existing: async () => null,
+    },
+  });
+  await blocked.controller.downloadIso({ language: 'ru-RU' });
+  const state = await settle(blocked.controller);
+  assert.equal(state.lastJob?.errorCode, 'iso-blocked');
+  assert.match(state.lastJob?.message ?? '', /Включите VPN/);
+});
+
+test('названия образов: русское и английское доходят до окна без лишних полей', async () => {
+  const s = await setup();
+  const state = await s.controller.state();
+  assert.deepEqual(Object.keys(state.images[0]!).sort(), ['id', 'os', 'title']);
 });

@@ -21,7 +21,7 @@ interface Reply {
 const calls: string[] = [];
 const stub: AppApi = {
   busy: false,
-  state: async () => ({ version: '1.2.3', fatal: null, fatalCode: null, template: true, warnings: [], images: [], defaultImage: null, keyboardLayouts: [], defaultKeyboardLayouts: [], appCatalog: appCatalogView(), profiles: [], job: null, lastJob: null }),
+  state: async () => ({ version: '1.2.3', fatal: null, fatalCode: null, template: true, warnings: [], images: [], defaultImage: null, keyboardLayouts: [], defaultKeyboardLayouts: [], appCatalog: appCatalogView(), windowsLanguages: [], profiles: [], job: null, lastJob: null }),
   splitProxy: (raw) => { calls.push('splitProxy'); return { host: 'h', port: '1', username: '', password: '', echoed: raw } as never; },
   probe: async (raw) => { calls.push('probe'); return { ok: true, echoed: raw } as never; },
   checkProfile: async () => { calls.push('checkProfile'); return { ok: true } as never; },
@@ -37,6 +37,8 @@ const stub: AppApi = {
   reset: async () => ({ id: 'job4' }) as never,
   remove: async () => ({ id: 'job5' }) as never,
   buildTemplate: async () => ({ id: 'job6' }) as never,
+  downloadIso: async (raw) => { calls.push('downloadIso'); return { id: 'job6i', raw } as never; },
+  isoDownloaded: async () => ({ path: null }),
   openLink: (raw) => { calls.push(`openLink:${JSON.stringify(raw)}`); return { ok: true }; },
   pickIso: async () => ({ path: null }),
   pickFolder: async () => ({ path: null }),

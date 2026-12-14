@@ -68,19 +68,34 @@
       <div id="tpl-iso" hidden>
         <p class="hint">Workbay соберёт Windows сама из официального образа Microsoft. Образ нужен один раз и ваша лицензия Windows 10.</p>
         <ol class="hint how">
-          <li>Нажмите кнопку ниже: откроется официальная страница Microsoft.</li>
-          <li>Скачайте средство Microsoft, запустите его и выберите «ISO-файл» (Windows 10, 64-бит, любой язык). Файл весит около 5 ГБ.</li>
-          <li>Выберите скачанный файл ISO здесь, в поле ниже.</li>
+          <li>Выберите, какая Windows нужна, и её язык.</li>
+          <li>Нажмите «Скачать с сайта Microsoft»: Workbay сам скачает официальный образ. Или скачайте ISO сами на странице Microsoft (кнопка ниже) и укажите файл.</li>
           <li>Нажмите «Подготовить шаблон»: это делается один раз и обычно занимает 30–40 минут (при включённом Hyper-V дольше). Окон Windows не будет, компьютером можно пользоваться.</li>
         </ol>
-        <div class="actions"><button id="iso-download" type="button" class="secondary" data-link="windows10" title="Откроется в браузере">Открыть страницу загрузки Windows 10</button></div>
+        <label>Какая Windows</label>
+        <label class="check"><input name="win-variant" type="radio" value="lite" checked> Облегчённая (рекомендуем)</label>
+        <p class="hint">Вырезано лишнее, тёмная тема, свой Пуск, программы на ваш выбор.</p>
+        <label class="check"><input name="win-variant" type="radio" value="original"> Оригинальная</label>
+        <p class="hint">Windows как от Microsoft: ничего не вырезается и внешний вид не меняется. Делается только необходимое для работы профилей и ставятся отмеченные вами программы.</p>
+
+        <label for="win-language">Язык Windows</label>
+        <select id="win-language"></select>
+
+        <label>Образ Windows 10</label>
+        <p class="hint">Образ весит около 6 ГБ, ход скачивания виден в окне. Если связь оборвётся — нажмите кнопку ещё раз: скачивание продолжится.</p>
+        <div class="actions">
+          <button id="iso-fetch" type="button">Скачать с сайта Microsoft</button>
+          <button id="iso-download" type="button" class="secondary" data-link="windows10" title="Откроется в браузере">Открыть страницу загрузки Windows 10</button>
+        </div>
+        <p id="iso-ready" class="hint" hidden>Образ на этом языке уже скачан: путь подставлен ниже.</p>
         <label for="iso-path">Файл ISO</label>
         <div class="row">
           <input id="iso-path" type="text" placeholder="Например: D:\ISO\Win10_22H2_x64.iso" autocomplete="off" spellcheck="false">
           <button id="iso-pick" type="button" class="secondary">Выбрать файл…</button>
         </div>
         <label>Программы в шаблоне</label>
-        <p class="hint">Firefox, 7-Zip и системные настройки ставятся всегда. Остальное — по вашему выбору: набор расставит галочки, их можно менять.</p>
+        <p id="apps-hint-lite" class="hint">Firefox, 7-Zip и системные настройки ставятся всегда. Остальное — по вашему выбору: набор расставит галочки, их можно менять.</p>
+        <p id="apps-hint-original" class="hint" hidden>Ставится только то, что вы отметите. Firefox, 7-Zip и настройки внешнего вида Workbay в оригинальной Windows не добавляются.</p>
         <div id="app-presets" class="actions"></div>
         <div id="app-groups" class="app-groups"></div>
         <div class="actions"><button id="template-start" type="button">Подготовить шаблон</button></div>

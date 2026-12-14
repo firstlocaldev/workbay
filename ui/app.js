@@ -82,7 +82,7 @@ function render() {
   $('screen-fatal').hidden = state.fatal === null || needVbox;
   if (state.fatal !== null && !needVbox) $('fatal-text').textContent = state.fatal;
   $('screen-template').hidden = state.fatal !== null || state.template;
-  if (!$('screen-template').hidden) { fillNearbyImage(); renderApps(state); }
+  if (!$('screen-template').hidden) { fillNearbyImage(); renderApps(state); renderLanguages(state); fillDownloadedIso(state); }
   $('screen-main').hidden = state.fatal !== null || !state.template;
 
   const memoryWarning = $('memory-warning');
@@ -106,7 +106,7 @@ const isBusy = () => busyRequest || (current !== null && current.job !== null);
 
 function updateButtons() {
   const busy = isBusy();
-  for (const id of ['new-open', 'probe-btn', 'create-btn', 'template-start', 'iso-pick', 'image-open', 'image-open-first', 'image-pick', 'image-add', 'vbox-install', 'ready-pick', 'import-start']) $(id).disabled = busy;
+  for (const id of ['new-open', 'probe-btn', 'create-btn', 'template-start', 'iso-fetch', 'win-language', 'iso-pick', 'image-open', 'image-open-first', 'image-pick', 'image-add', 'vbox-install', 'ready-pick', 'import-start']) $(id).disabled = busy;
   if (noUsableDrive) $('create-btn').disabled = true;
   for (const button of document.querySelectorAll('#profiles button')) button.disabled = busy || button.dataset.locked === '1';
 }
@@ -227,6 +227,8 @@ const STATE_LABEL = { running: 'Работает', stopped: 'Выключен', 
 
 // Язык окна (переключатель page-i18n появляется чуть позже скрипта; до этого — русский).
 const currentLang = () => (globalThis.pageI18n ? globalThis.pageI18n.lang : 'ru');
+// Название образа хранится на двух языках: английское показываем в английском окне, если оно есть.
+const localTitle = (title, titleEn) => (currentLang() === 'en' && titleEn ? titleEn : title);
 let langWatched = false;
 
 // Названия стран сервер присылает по-русски; на английском берём из словаря браузера по коду страны.
@@ -271,7 +273,7 @@ function renderProfiles(state) {
     info.append(title, el('div', 'meta', proxyLine(profile)));
     // Название образа вводит человек — не переводится.
     const imageLine = el('div', 'meta');
-    const imageName = el('span', '', profile.imageTitle);
+    const imageName = el('span', '', localTitle(profile.imageTitle, profile.imageTitleEn));
     imageName.setAttribute('data-no-i18n', '');
     imageLine.append(el('span', '', 'Образ:'), document.createTextNode(' '), imageName);
     info.append(imageLine);
@@ -420,14 +422,14 @@ let imagesShown = '';   // из чего собран список образо�
 // Список образов приходит с сервера; клиент потом присылает только id из этого списка. Названия вставляются через textContent.
 function renderImages(state) {
   const select = $('f-image');
-  const signature = JSON.stringify(state.images.map((image) => [image.id, image.title, image.os]));
+  const signature = currentLang() + JSON.stringify(state.images.map((image) => [image.id, image.title, image.titleEn, image.os]));
   if (signature === imagesShown) return;
   imagesShown = signature;
   const wanted = select.value || state.defaultImage;
   select.replaceChildren(...state.images.map((image) => {
     const option = document.createElement('option');
     option.value = image.id;
-    option.textContent = image.title;
+    option.textContent = localTitle(image.title, image.titleEn);
     option.setAttribute('data-no-i18n', '');
     return option;
   }));
@@ -811,7 +813,75 @@ $('template-start').addEventListener('click', async () => {
   $('template-error').hidden = true;
   busyRequest = true;
   updateButtons();
-  const result = await api('template', { iso: $('iso-path').value.trim(), apps: pickedApps ? [...pickedApps] : undefined });
+  const result = await api('template', { iso: $('iso-path').value.trim(), apps: pickedApps ? [...pickedApps] : undefined, variant: selectedVariant() });
+  busyRequest = false;
+  if (!result.ok) {
+    $('template-error').hidden = false;
+    $('template-error').textContent = errorText(result);
+  }
+  await refreshNow();
+});
+
+// Вариант Windows и язык образа; язык по умолчанию — язык окна (русский → Русский, иначе English (United States)).
+const selectedVariant = () => document.querySelector('input[name="win-variant"]:checked').value;
+
+for (const radio of document.querySelectorAll('input[name="win-variant"]')) {
+  radio.addEventListener('change', () => {
+    const original = selectedVariant() === 'original';
+    $('apps-hint-lite').hidden = original;
+    $('apps-hint-original').hidden = !original;
+  });
+}
+
+let languagesShown = '';
+let languageTouched = false;
+function renderLanguages(state) {
+  const languages = state.windowsLanguages || [];
+  const signature = JSON.stringify(languages);
+  const select = $('win-language');
+  if (signature === languagesShown) {
+    if (!languageTouched) select.value = defaultLanguage();
+    return;
+  }
+  languagesShown = signature;
+  select.replaceChildren(...languages.map((language) => {
+    const option = document.createElement('option');
+    option.value = language.id;
+    option.textContent = language.label;
+    option.setAttribute('data-no-i18n', '');
+    return option;
+  }));
+  if (!languageTouched) select.value = defaultLanguage();
+}
+const defaultLanguage = () => (currentLang() === 'ru' ? 'ru-RU' : 'en-US');
+$('win-language').addEventListener('change', () => { languageTouched = true; checkDownloadedIso(); });
+
+// Образ выбранного языка уже скачан целиком — подставляем путь в поле «Файл ISO» (путь даёт программа, не окно).
+let isoFilledJob = null;
+let downloadedFor = '';
+async function checkDownloadedIso() {
+  const language = $('win-language').value;
+  if (!language) return;
+  const result = await api('iso/ready', { language });
+  const ready = result.ok && result.data.path;
+  $('iso-ready').hidden = !ready;
+  if (ready) $('iso-path').value = result.data.path;
+}
+function fillDownloadedIso(state) {
+  const language = $('win-language').value;
+  if (language && downloadedFor !== language) { downloadedFor = language; checkDownloadedIso(); }
+  const job = state.lastJob;
+  if (job && job.kind === 'iso' && job.status === 'done' && job.id !== isoFilledJob) {
+    isoFilledJob = job.id;
+    checkDownloadedIso();
+  }
+}
+
+$('iso-fetch').addEventListener('click', async () => {
+  $('template-error').hidden = true;
+  busyRequest = true;
+  updateButtons();
+  const result = await api('iso/download', { language: $('win-language').value });
   busyRequest = false;
   if (!result.ok) {
     $('template-error').hidden = false;

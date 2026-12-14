@@ -48,12 +48,15 @@ test('каталог: в список попадают только безопа
   assert.deepEqual(ids, ['workbay-template', 'workbay-template-lin1']);
 });
 
-test('нет записи: название = имя ВМ, ОС по ostype VirtualBox; не ответила — windows', async () => {
+test('нет записи: Windows называется «Windows (импортирован)» (EN — imported), другая ОС — именем ВМ; ОС по ostype VirtualBox; не ответила — windows', async () => {
   const { catalog } = await makeCatalog(['workbay-template', 'workbay-template-lin1', 'workbay-template-x'], {
     'workbay-template': 'Windows 10 (64-bit)', 'workbay-template-lin1': 'Ubuntu_64',
   });
   const byId = Object.fromEntries((await catalog.list()).map((i) => [i.id, i]));
-  assert.equal(byId['workbay-template']!.title, 'workbay-template');
+  assert.equal(byId['workbay-template']!.title, 'Windows (импортирован)');
+  assert.equal(byId['workbay-template']!.titleEn, 'Windows (imported)');
+  assert.equal(byId['workbay-template-lin1']!.title, 'workbay-template-lin1');
+  assert.equal(byId['workbay-template-lin1']!.titleEn, undefined);
   assert.equal(byId['workbay-template']!.os, 'windows');
   assert.equal(byId['workbay-template-lin1']!.os, 'other');
   assert.equal(byId['workbay-template-x']!.os, 'windows');
@@ -98,7 +101,7 @@ test('битый, пустой, огромный и подложенный image
     await writeFile(file, content);
     const list = await catalog.list();
     assert.equal(list.length, 1);
-    assert.equal(list[0]!.title, 'workbay-template');
+    assert.equal(list[0]!.title, 'Windows (импортирован)');
     assert.equal(list[0]!.os, 'windows');
     await catalog.register({ id: 'workbay-template', title: 'Чинится', os: 'windows', createdAt: '2026-12-14T00:00:00.000Z' });
     assert.equal((await catalog.list())[0]!.title, 'Чинится');

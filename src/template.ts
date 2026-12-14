@@ -18,6 +18,7 @@ import type { TarEntry } from './tar.ts';
 import type { TemplateStepKey } from './template-steps.ts';
 import type { VBoxOrchestrator } from './vbox.ts';
 import { findWallpaper } from './wallpaper.ts';
+import { DEFAULT_TEMPLATE_VARIANT, windowsImageTitles, type TemplateVariant } from './windows-choice.ts';
 
 export interface TemplateBuilderDeps {
   vbox: Pick<VBoxOrchestrator, 'listVmNames' | 'createTemplateVm' | 'restoreTemplateSettings' | 'detectWindows' | 'installUnattended' | 'attachExtraDvd' | 'start' | 'finalizeTemplate' | 'getVmInfo' | 'stop' | 'deleteTemplateVm'>;
@@ -37,6 +38,11 @@ export interface TemplateBuilderDeps {
   /** Свободное место (ГБ) на диске папки ВМ; нет — проверка пропускается. */
   freeDiskGb?: () => Promise<number>;
   progress?: (line: string) => void;
+}
+
+/** Выбор человека при сборке: вариант Windows (облегчённая по умолчанию). */
+export interface TemplateChoice {
+  variant?: TemplateVariant;
 }
 
 const PASSWORD_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -89,10 +95,16 @@ export class TemplateBuilder {
     this.deps = deps;
   }
 
-  /** appIds — выбор программ человека (id из каталога); нет — набор «Обычный». Незнакомый id — отказ до начала сборки. */
-  async build(isoArg: string, step: (key: TemplateStepKey) => void = () => undefined, appIds?: readonly string[]): Promise<void> {
+  /**
+   * appIds — выбор программ человека (id из каталога); нет — набор «Обычный». Незнакомый id — отказ до начала сборки.
+   * choice.variant: lite — облегчение и внешний вид (вырезано лишнее, тёмная тема, Пуск, обои и курсоры из папки данных);
+   * original — Windows как от Microsoft: только обязательное для сборки и выбранные программы.
+   */
+  async build(isoArg: string, step: (key: TemplateStepKey) => void = () => undefined, appIds?: readonly string[], choice: TemplateChoice = {}): Promise<void> {
+    const variant = choice.variant ?? DEFAULT_TEMPLATE_VARIANT;
+    const lite = variant === 'lite';
     const iso = await checkedWindowsIso(isoArg);
-    const selected = resolveAppSelection(appIds);
+    const selected = resolveAppSelection(appIds, variant);
     if ((await this.deps.vbox.listVmNames()).includes(TEMPLATE_VM_NAME)) {
       throw new ProfileError('template-exists', 'Шаблон Windows уже есть. Чтобы собрать заново, сначала удалите виртуальную машину «workbay-template» в VirtualBox.');
     }
@@ -113,8 +125,9 @@ export class TemplateBuilder {
     // Скрипт, ярлыки, плитки Пуска и панель задач строятся только из того, что реально лежит на диске с программами.
     const apps = installers.map((installer) => installer.app);
     this.deps.progress?.(`Программы в шаблоне: ${apps.map((app) => app.title).join(', ')}.`);
-    const wallpaper = await findWallpaper(this.deps.home);
-    const cursors = await findCursors(this.deps.home);
+    // Обои и курсоры — внешний вид: в «оригинальной» файлы из папки данных не читаются и не применяются.
+    const wallpaper = lite ? await findWallpaper(this.deps.home) : undefined;
+    const cursors = lite ? await findCursors(this.deps.home) : undefined;
 
     const buildDir = path.join(this.deps.home, TEMPLATE_BUILD_DIR_NAME);
     const files = {
@@ -130,19 +143,20 @@ export class TemplateBuilder {
     try {
       // Пароль временного пользователя нужен только установке: профили получают свою учётную запись, эта удаляется.
       await writeFile(files.password, randomPassword(), { flag: 'wx' });
-      await writeFile(files.script, buildTemplatePostInstallScript());
+      await writeFile(files.script, buildTemplatePostInstallScript(variant));
       const entries: TarEntry[] = [
         {
           path: TEMPLATE_APPS_SCRIPT_NAME,
           mode: 0o644,
           content: buildGuestSetupScript({
             apps,
+            variant,
             ...(wallpaper ? { wallpaperName: wallpaper.isoName } : {}),
             ...(cursors ? { cursors: { files: cursors.files.map((f) => f.name), roles: cursors.roles } } : {}),
           }),
         },
-        { path: TEMPLATE_APPS_LAYOUT_NAME, mode: 0o644, content: buildTaskbarLayoutXml(apps) },
       ];
+      if (lite) entries.push({ path: TEMPLATE_APPS_LAYOUT_NAME, mode: 0o644, content: buildTaskbarLayoutXml(apps) });
       if (wallpaper) entries.push({ path: wallpaper.isoName, mode: 0o644, content: await readFile(wallpaper.filePath) });
       for (const file of cursors?.files ?? []) entries.push({ path: `${CURSORS_DIR_NAME}/${file.name}`, mode: 0o644, content: file.content });
       for (const installer of installers) entries.push({ path: installer.app.fileName, mode: 0o644, content: await readFile(installer.filePath) });
@@ -183,15 +197,17 @@ export class TemplateBuilder {
       await rm(buildDir, { recursive: true, force: true });
       await this.removeInstallFiles();
     }
-    await this.registerImage();
+    await this.registerImage(detected.language, variant);
     this.deps.progress?.('Шаблон Windows готов.');
   }
 
   /** Сбой записи описания сборку не отменяет: образ и без него виден в списке (по имени ВМ). Имя не по правилам образа не регистрируется. */
-  private async registerImage(): Promise<void> {
+  private async registerImage(language: string, variant: TemplateVariant): Promise<void> {
     if (!isImageId(TEMPLATE_VM_NAME)) return;
     const now = (this.deps.now ?? (() => new Date()))();
-    await this.deps.images.register({ id: TEMPLATE_VM_NAME, title: `Windows 10 · ${now.toISOString().slice(0, 10)}`, os: 'windows', createdAt: now.toISOString() }).catch(() => undefined);
+    // «Windows 10 · <язык> · <вариант> · <дата>»: язык — как его определил VirtualBox по самому ISO (не по выбору в окне).
+    const titles = windowsImageTitles(language, variant, now);
+    await this.deps.images.register({ id: TEMPLATE_VM_NAME, title: titles.ru, titleEn: titles.en, os: 'windows', createdAt: now.toISOString() }).catch(() => undefined);
   }
 
   /** VirtualBox оставляет рядом с ВМ файлы автоустановки (в них пароль временного пользователя шаблона): после установки они не нужны. */

@@ -11,8 +11,10 @@ export type ImageOs = 'windows' | 'other';
 export interface ImageInfo {
   /** Имя ВМ-образа в VirtualBox (всегда безопасное, см. isImageId). */
   id: string;
-  /** Название для людей: из images.json или имя ВМ. */
+  /** Название для людей (по-русски): из images.json; у ВМ без записи — «Windows (импортирован)». */
   title: string;
+  /** То же для английского окна; нет — окно показывает title. */
+  titleEn?: string;
   os: ImageOs;
   /** ISO-время добавления; у образов без записи пусто. */
   createdAt: string;
@@ -23,6 +25,8 @@ const IMAGE_ID_PATTERN = /^workbay-template(?:-[a-z0-9][a-z0-9-]{0,39})?$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
 const ISO_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T[\d:.]{5,16}Z$/;
 const TEMP_FILE_SUFFIX = '.tmp';
+/** Название Windows-образа, о котором в images.json ничего нет (например, ВМ, добавленная вручную). */
+const UNRECORDED_WINDOWS_TITLE = { ru: 'Windows (импортирован)', en: 'Windows (imported)' } as const;
 
 export function isImageId(id: unknown): id is string {
   return typeof id === 'string' && IMAGE_ID_PATTERN.test(id);
@@ -42,6 +46,7 @@ export function imageOsFromOsType(osType: string | undefined): ImageOs {
 
 interface StoredImage {
   title: string;
+  titleEn?: string;
   os: ImageOs;
   createdAt: string;
 }
@@ -74,7 +79,12 @@ export class ImageCatalog {
     const images: ImageInfo[] = [];
     for (const id of ids) {
       const known = stored.get(id);
-      images.push(known ? { id, ...known } : { id, title: id, os: await this.detectOs(id), createdAt: '' });
+      if (known) {
+        images.push({ id, ...known });
+        continue;
+      }
+      const os = await this.detectOs(id);
+      images.push(os === 'windows' ? { id, title: UNRECORDED_WINDOWS_TITLE.ru, titleEn: UNRECORDED_WINDOWS_TITLE.en, os, createdAt: '' } : { id, title: id, os, createdAt: '' });
     }
     return images.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   }
@@ -92,6 +102,7 @@ export class ImageCatalog {
     const stored = await this.readStored();
     stored.set(entry.id, {
       title: cleanImageTitle(entry.title),
+      ...(entry.titleEn !== undefined ? { titleEn: cleanImageTitle(entry.titleEn) } : {}),
       os: entry.os === 'other' ? 'other' : 'windows',
       createdAt: ISO_TIME_PATTERN.test(entry.createdAt) ? entry.createdAt : '',
     });
@@ -137,10 +148,10 @@ export class ImageCatalog {
 
 function readRecord(raw: unknown): StoredImage | undefined {
   if (raw === null || typeof raw !== 'object') return undefined;
-  const { title, os, createdAt } = raw as Record<string, unknown>;
+  const { title, titleEn, os, createdAt } = raw as Record<string, unknown>;
   if ((os !== 'windows' && os !== 'other') || typeof createdAt !== 'string') return undefined;
   try {
-    return { title: cleanImageTitle(title), os, createdAt: ISO_TIME_PATTERN.test(createdAt) ? createdAt : '' };
+    return { title: cleanImageTitle(title), ...(titleEn !== undefined ? { titleEn: cleanImageTitle(titleEn) } : {}), os, createdAt: ISO_TIME_PATTERN.test(createdAt) ? createdAt : '' };
   } catch {
     return undefined;
   }

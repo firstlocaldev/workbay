@@ -248,3 +248,18 @@ export const IMAGE_IMPORT_DIR_NAME = 'image-import';
 export const IMAGE_IMPORT_FILE_NAME = 'image.ova';
 /** Образ больше этого не принимаем (ни по заявленному размеру в архиве, ни по факту распаковки). */
 export const IMAGE_IMPORT_MAX_BYTES = 100 * 1024 ** 3;
+
+/** Образ Windows 10 с сайта Microsoft: папка в папке данных, границы размера, запросы к API и вывод хода. */
+export const WINDOWS_ISO_DIR_NAME = 'windows-iso';
+export const WINDOWS_ISO_PART_SUFFIX = '.part';
+/** Настоящий образ Windows 10 — около 6 ГБ; больше этого и меньше TEMPLATE_ISO_MIN_BYTES не принимаем. */
+export const WINDOWS_ISO_MAX_BYTES = 10 * 1024 ** 3;
+/** Запас свободного места на диске сверх размера образа. */
+export const WINDOWS_ISO_FREE_MARGIN_BYTES = 1024 ** 3;
+export const WINDOWS_ISO_API_TIMEOUT_MS = 30_000;
+export const WINDOWS_ISO_API_ATTEMPTS = 3;
+export const WINDOWS_ISO_API_RETRY_DELAY_MS = 2_000;
+export const WINDOWS_ISO_API_MAX_TEXT_BYTES = 1024 * 1024;
+/** Сколько раз подряд продолжаем оборвавшееся скачивание само (дальше — человек нажимает кнопку ещё раз). */
+export const WINDOWS_ISO_DOWNLOAD_ATTEMPTS = 3;
+export const WINDOWS_ISO_PROGRESS_STEP_PERCENT = 5;

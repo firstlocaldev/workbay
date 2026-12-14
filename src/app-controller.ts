@@ -5,13 +5,14 @@ import { appCatalogView } from './template-apps.ts';
 import { TEMPLATE_PLAN } from './template-steps.ts';
 import { JobRunner, type JobView } from './app-jobs.ts';
 import type { ProxyLineParts } from './proxy-line.ts';
-import { parseCreateInput, parseEmptyInput, parseExternalLinkInput, parseFilesInput, parseImageImportInput, parseImageInput, parseProbeInput, parseProfileAction, parseProxyLineInput, parseResourcesInput, parsePickInput, parseTemplateInput, type ProxyInput, type UiLang } from './app-input.ts';
+import { parseCreateInput, parseEmptyInput, parseIsoLanguageInput, parseExternalLinkInput, parseFilesInput, parseImageImportInput, parseImageInput, parseProbeInput, parseProfileAction, parseProxyLineInput, parseResourcesInput, parsePickInput, parseTemplateInput, type ProxyInput, type UiLang } from './app-input.ts';
 import type { MemoryUsage, ProfileResources, ResourceLimits } from './host-resources.ts';
 import { ProfileError } from './errors.ts';
 import { DEFAULT_KEYBOARD_LAYOUT_IDS, KEYBOARD_LAYOUTS } from './keyboard-layouts.ts';
 import { ProfileService, countryName, type DriveChoices, type ProfileState, type ServiceDeps } from './profile-service.ts';
 import { ProxyCheckHistory, type ProxyCheckRecord } from './proxy-checks.ts';
 import type { ProxyProbeResult } from './proxy-probe.ts';
+import { windowsLanguagesView } from './windows-choice.ts';
 
 export interface AppControllerDeps {
   /** Собирает зависимости (VirtualBox и т. д.); progress — куда писать ход долгих операций. */
@@ -52,18 +53,21 @@ export interface ProfileView {
   cpus: number;
   country?: string;
   countryName?: string;
-  /** Название образа, из которого сделан профиль. */
+  /** Название образа, из которого сделан профиль (по-русски), и по-английски (если есть). */
   imageTitle: string;
+  imageTitleEn?: string;
   lastCheck?: ProxyCheckRecord & { countryName?: string };
 }
 
 const APP_CATALOG_VIEW = appCatalogView();
+const WINDOWS_LANGUAGE_VIEWS = windowsLanguagesView();
 const KEYBOARD_LAYOUT_VIEWS = KEYBOARD_LAYOUTS.map(({ id, label }) => ({ id, label }));
 
 /** Образ для выбора в форме: только то, что нужно показать (без имён файлов и путей). */
 export interface ImageView {
   id: string;
   title: string;
+  titleEn?: string;
   os: 'windows' | 'other';
 }
 
@@ -97,6 +101,8 @@ export interface AppState {
   defaultKeyboardLayouts: string[];
   /** Программы для шаблона из образа Microsoft: группы, наборы, выбираемые программы (окно рисует галочки). */
   appCatalog: ReturnType<typeof appCatalogView>;
+  /** Языки Windows 10 для скачивания образа с сайта Microsoft (код и название на родном языке). */
+  windowsLanguages: Array<{ id: string; label: string }>;
   job: JobView | null;
   lastJob: JobView | null;
 }
@@ -148,7 +154,7 @@ export class AppController {
       snapshot = await this.readSnapshot();
     } catch (error) {
       const message = error instanceof ProfileError ? error.message : 'VirtualBox недоступен. Проверьте, что он установлен и работает.';
-      return { fatal: message, fatalCode: error instanceof ProfileError ? error.code : 'unexpected', template: false, warnings: [], images: [], defaultImage: null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, profiles: [], ...base };
+      return { fatal: message, fatalCode: error instanceof ProfileError ? error.code : 'unexpected', template: false, warnings: [], images: [], defaultImage: null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles: [], ...base };
     }
     const profiles: ProfileView[] = [];
     for (const profile of snapshot.profiles) {
@@ -162,11 +168,12 @@ export class AppController {
         memoryMb: profile.memoryMb,
         cpus: profile.cpus,
         imageTitle: profile.imageTitle,
+        ...(profile.imageTitleEn ? { imageTitleEn: profile.imageTitleEn } : {}),
         ...(profile.country ? { country: profile.country, countryName: countryName(profile.country) } : {}),
         ...(lastCheck ? { lastCheck: { ...lastCheck, ...(lastCheck.country ? { countryName: countryName(lastCheck.country) } : {}) } } : {}),
       });
     }
-    return { fatal: null, fatalCode: null, template: snapshot.template, warnings: snapshot.warnings, images: snapshot.images, defaultImage: snapshot.images[0]?.id ?? null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, profiles, resources: snapshot.resources, ...base };
+    return { fatal: null, fatalCode: null, template: snapshot.template, warnings: snapshot.warnings, images: snapshot.images, defaultImage: snapshot.images[0]?.id ?? null, keyboardLayouts: KEYBOARD_LAYOUT_VIEWS, defaultKeyboardLayouts: [...DEFAULT_KEYBOARD_LAYOUT_IDS], appCatalog: APP_CATALOG_VIEW, windowsLanguages: WINDOWS_LANGUAGE_VIEWS, profiles, resources: snapshot.resources, ...base };
   }
 
   /** Строка прокси из буфера → поля окна (без сети). */
@@ -261,13 +268,28 @@ export class AppController {
   }
 
   buildTemplate(raw: unknown): Promise<JobView> {
-    const { iso, apps } = parseTemplateInput(raw);
+    const { iso, apps, variant } = parseTemplateInput(raw);
     return this.run(() => this.jobs.start('template', 'Готовлю шаблон Windows (30–40 минут)', null, async (context) => {
       context.step('check');
       const service = await this.ensure();
-      await service.buildTemplate(iso, (key) => context.step(key), apps);
+      await service.buildTemplate(iso, (key) => context.step(key), apps, { variant });
       return 'Шаблон Windows готов. Теперь можно создавать профили.';
     }, TEMPLATE_PLAN));
+  }
+
+  /** «Скачать с сайта Microsoft»: ISO Windows 10 выбранного языка в папку данных (с продолжением); итог — сообщение, путь потом даёт isoDownloaded. */
+  downloadIso(raw: unknown): Promise<JobView> {
+    const { language } = parseIsoLanguageInput(raw);
+    return this.run(() => this.jobs.start('iso', 'Скачиваю образ Windows 10 с сайта Microsoft', null, async () => {
+      await (await this.ensure()).downloadWindowsIso(language);
+      return 'Образ Windows 10 скачан. Нажмите «Подготовить шаблон».';
+    }));
+  }
+
+  /** Скачан ли образ этого языка целиком: путь (окно подставит его в поле «Файл ISO») или null. */
+  async isoDownloaded(raw: unknown): Promise<{ path: string | null }> {
+    const { language } = parseIsoLanguageInput(raw);
+    return { path: await (await this.ensure()).downloadedWindowsIso(language) };
   }
 
   /** «Готовый Windows» (мастер): .zip/.ova становится образом «Windows 10» в общем списке; он же выбран по умолчанию при создании профиля. */
@@ -369,7 +391,7 @@ export class AppController {
     const [profiles, images] = await Promise.all([service.list(), service.images()]);
     const [limits, usage, defaults] = await Promise.all([service.resourceLimits(), service.memoryReport(profiles), service.resourceDefaults()]);
     const { text, ...memory } = usage;
-    this.snapshot = { at: this.now(), template: images.length > 0, images: images.map(({ id, title, os }) => ({ id, title, os })), warnings: [...service.warnings], profiles, resources: { limits, defaults, memory, warning: text } };
+    this.snapshot = { at: this.now(), template: images.length > 0, images: images.map(({ id, title, titleEn, os }) => ({ id, title, ...(titleEn ? { titleEn } : {}), os })), warnings: [...service.warnings], profiles, resources: { limits, defaults, memory, warning: text } };
     return this.snapshot;
   }
 

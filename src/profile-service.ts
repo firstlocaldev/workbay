@@ -16,8 +16,9 @@ import type { ProxyProbe, ProxyProbeResult } from './proxy-probe.ts';
 import type { SharedFilesDisc } from './shared-files.ts';
 import type { ShortcutManager } from './shortcut.ts';
 import type { TemplateImporter } from './template-import.ts';
-import type { TemplateBuilder } from './template.ts';
+import type { TemplateBuilder, TemplateChoice } from './template.ts';
 import type { VBoxOrchestrator } from './vbox.ts';
+import type { WindowsIsoSource } from './windows-iso-download.ts';
 
 /** Всё внешнее, что нужно действиям над профилями (VirtualBox, ярлыки, сеть). Общее для командной строки и окна. */
 export interface ServiceDeps {
@@ -42,6 +43,8 @@ export interface ServiceDeps {
   paste?: Pick<ProfilePaster, 'paste'>;
   /** «Готовый Windows»: шаблон из .ova/.zip вместо сборки из ISO. */
   templateImport: Pick<TemplateImporter, 'import'>;
+  /** Скачивание ISO Windows 10 с сайта Microsoft (кнопка «Скачать с сайта Microsoft»). */
+  windowsIso?: Pick<WindowsIsoSource, 'download' | 'existing'>;
   detectHost: () => Promise<HostInfo>;
   /** Папка ВМ по умолчанию (в папке данных): для профилей без выбранного диска. */
   vmsFolder: string;
@@ -64,6 +67,8 @@ export interface ProfileSummary {
   /** Образ, из которого сделан профиль, и его название для показа (образа уже нет в каталоге — его имя). */
   imageId: string;
   imageTitle: string;
+  /** То же по-английски (нет — окно показывает imageTitle). */
+  imageTitleEn?: string;
   country?: string;
   timezone?: string;
 }
@@ -135,7 +140,7 @@ export class ProfileService {
     const profiles = await this.deps.store.list();
     // Прокси здесь не проверяем: лишние запросы через прокси — лишний след. Проверка — отдельное действие.
     const running = new Set(await this.deps.vbox.listRunningVmNames());
-    const titles = new Map((await this.deps.images.list()).map((image) => [image.id, image.title]));
+    const images = new Map((await this.deps.images.list()).map((image) => [image.id, image]));
     return profiles.map((profile) => ({
       id: profile.id,
       name: profile.name,
@@ -144,7 +149,8 @@ export class ProfileService {
       cpus: profile.cpus,
       proxy: { scheme: profile.proxy.scheme, host: profile.proxy.host, port: profile.proxy.port },
       imageId: profile.imageId,
-      imageTitle: titles.get(profile.imageId) ?? profile.imageId,
+      imageTitle: images.get(profile.imageId)?.title ?? profile.imageId,
+      ...(images.get(profile.imageId)?.titleEn ? { imageTitleEn: images.get(profile.imageId)!.titleEn! } : {}),
       ...(profile.country ? { country: profile.country } : {}),
       ...(profile.timezone ? { timezone: profile.timezone } : {}),
     }));
@@ -185,9 +191,24 @@ export class ProfileService {
     return this.deps.imageImport.import(file, title);
   }
 
-  async buildTemplate(iso: string, step?: (key: string) => void, appIds?: readonly string[]): Promise<void> {
+  async buildTemplate(iso: string, step?: (key: string) => void, appIds?: readonly string[], choice?: TemplateChoice): Promise<void> {
     this.sayWarnings();
-    await this.deps.template.build(iso, step, appIds);
+    await this.deps.template.build(iso, step, appIds, choice);
+  }
+
+  /** Скачать ISO Windows 10 выбранного языка с сайта Microsoft; итог — путь к файлу в папке данных. */
+  downloadWindowsIso(language: string): Promise<string> {
+    return this.windowsIso().download(language);
+  }
+
+  /** Образ этого языка уже скачан целиком — путь, иначе null. */
+  downloadedWindowsIso(language: string): Promise<string | null> {
+    return this.windowsIso().existing(language);
+  }
+
+  private windowsIso(): Pick<WindowsIsoSource, 'download' | 'existing'> {
+    if (!this.deps.windowsIso) throw new ProfileError('iso-unavailable', 'Скачивание образа Windows недоступно. Скачайте ISO вручную и укажите файл.');
+    return this.deps.windowsIso;
   }
 
   /** Шаблон из готового образа Windows (.ova или .zip с .ova). */

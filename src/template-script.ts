@@ -1,4 +1,5 @@
 import { TEMPLATE_APPS_SCRIPT_NAME, TEMPLATE_SETUP_LOG_NAME, TEMPLATE_SYSPREP_MARKER } from './constants.ts';
+import { DEFAULT_TEMPLATE_VARIANT, type TemplateVariant } from './windows-choice.ts';
 
 /**
  * Скрипт, который VirtualBox запускает в шаблоне при первом входе (--post-install-template):
@@ -11,7 +12,7 @@ type RegistryPolicy = readonly [key: string, name: string, value: number];
 
 const WINDOWS_UPDATE_POLICY = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate';
 
-const POLICIES: readonly RegistryPolicy[] = [
+const LIGHTEN_POLICIES: readonly RegistryPolicy[] = [
   // Телеметрия и обратная связь.
   ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', 'AllowTelemetry', 0],
   ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', 'DoNotShowFeedbackNotifications', 1],
@@ -35,12 +36,15 @@ const POLICIES: readonly RegistryPolicy[] = [
   ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search', 'AllowCortana', 0],
   ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search', 'DisableWebSearch', 1],
   ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds', 'EnableFeeds', 0],
-  // Обновления Windows не выключены: без автоустановки и автоперезагрузки, только по кнопке (AUOptions 2 = уведомлять).
+  // OneDrive.
+  ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive', 'DisableFileSyncNGSC', 1],
+];
+
+/** Нужны в обоих вариантах: перезагрузка посреди сборки сорвала бы установку и sysprep. Обновления Windows не выключены: без автоустановки и автоперезагрузки, только по кнопке (AUOptions 2 = уведомлять). */
+const REQUIRED_POLICIES: readonly RegistryPolicy[] = [
   [`${WINDOWS_UPDATE_POLICY}\\AU`, 'NoAutoUpdate', 0],
   [`${WINDOWS_UPDATE_POLICY}\\AU`, 'AUOptions', 2],
   [`${WINDOWS_UPDATE_POLICY}\\AU`, 'NoAutoRebootWithLoggedOnUsers', 1],
-  // OneDrive.
-  ['HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive', 'DisableFileSyncNGSC', 1],
 ];
 
 const DISABLED_SERVICES: readonly string[] = ['DiagTrack', 'dmwappushservice'];
@@ -95,23 +99,32 @@ const LEFTOVER_ANSWER_FILES: readonly string[] = [
 const LOG = '%WORKBAY_LOG%';
 const POWER_OFF_COMMAND = ['shut', 'down /s /t 10 /f'].join('');
 
-/** Содержимое postinstall.cmd (строки CRLF). Без пользовательских данных: скрипт один для всех шаблонов. */
-export function buildTemplatePostInstallScript(): string {
+/**
+ * Содержимое postinstall.cmd (строки CRLF). Без пользовательских данных: скрипт один для всех шаблонов одного варианта.
+ * Обязательное (обновления без перезагрузок, программы, sysprep) — в обоих вариантах; «облегчение» (телеметрия, реклама, службы,
+ * приложения магазина) — только в «облегчённой»: «оригинальная» остаётся Windows как от Microsoft.
+ */
+export function buildTemplatePostInstallScript(variant: TemplateVariant = DEFAULT_TEMPLATE_VARIANT): string {
   const lines: string[] = [
     '@echo off',
     'rem Workbay: подготовка шаблона Windows. Запускает VirtualBox при первом входе.',
     'set WORKBAY_LOG=%SystemDrive%\\workbay-postinstall.log',
     `echo *** started >> ${LOG}`,
     '',
-    'rem Телеметрия, реклама, Cortana, автообновления (политики Windows).',
+    'rem Автообновления без перезагрузок (нужно для сборки).',
   ];
-  for (const [key, name, value] of POLICIES) lines.push(`reg add "${key}" /v ${name} /t REG_DWORD /d ${value} /f >> ${LOG} 2>&1`);
-  for (const service of DISABLED_SERVICES) lines.push(`sc config ${service} start= disabled >> ${LOG} 2>&1`);
-  for (const task of DISABLED_TASKS) lines.push(`schtasks /change /tn "${task}" /disable >> ${LOG} 2>&1`);
+  const registry = (policies: readonly RegistryPolicy[]): void => {
+    for (const [key, name, value] of policies) lines.push(`reg add "${key}" /v ${name} /t REG_DWORD /d ${value} /f >> ${LOG} 2>&1`);
+  };
+  registry(REQUIRED_POLICIES);
+  if (variant === 'lite') {
+    lines.push('', 'rem Облегчение: телеметрия, реклама, Cortana (политики Windows), службы и задачи слежения.');
+    registry(LIGHTEN_POLICIES);
+    for (const service of DISABLED_SERVICES) lines.push(`sc config ${service} start= disabled >> ${LOG} 2>&1`);
+    for (const task of DISABLED_TASKS) lines.push(`schtasks /change /tn "${task}" /disable >> ${LOG} 2>&1`);
+    lines.push('', 'rem Предустановленные приложения магазина.', `${removeAppsCommand()} >> ${LOG} 2>&1`);
+  }
   lines.push(
-    '',
-    'rem Предустановленные приложения магазина.',
-    `${removeAppsCommand()} >> ${LOG} 2>&1`,
     '',
     'rem Программы, ярлыки, браузер по умолчанию: скрипт лежит на ISO «приложения» (диск ищем по имени файла).',
     'set WORKBAY_APPS=',

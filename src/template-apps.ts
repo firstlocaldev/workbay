@@ -10,6 +10,7 @@ import {
   INSTALLER_MAX_REDIRECTS, INSTALLER_USER_AGENT,
 } from './constants.ts';
 import { ProfileError } from './errors.ts';
+import { DEFAULT_TEMPLATE_VARIANT, type TemplateVariant } from './windows-choice.ts';
 
 /**
  * Программы, которые ставятся в шаблон. Всё — данными в одном месте: адрес (официальный), кому верим, как ставить в госте.
@@ -259,16 +260,17 @@ export const SELECTABLE_APP_IDS: readonly string[] = TEMPLATE_APPS.filter((app) 
 export const DEFAULT_APP_IDS: readonly string[] = APP_PRESETS.find((p) => p.id === DEFAULT_APP_PRESET)!.appIds;
 
 /**
- * Выбор человека → программы шаблона: системные («всегда») добавляются сами, порядок — по каталогу, повторы убираются.
+ * Выбор человека → программы шаблона: системные («всегда») добавляются сами (только в «облегчённой»: «оригинальная» — Windows как от Microsoft,
+ * в ней ставится одно выбранное галочками), порядок — по каталогу, повторы убираются.
  * Незнакомый id или «всегда»-программа в выборе — отказ (ничего не ставится по догадке).
  */
-export function resolveAppSelection(ids: readonly unknown[] = DEFAULT_APP_IDS): TemplateApp[] {
+export function resolveAppSelection(ids: readonly unknown[] = DEFAULT_APP_IDS, variant: TemplateVariant = DEFAULT_TEMPLATE_VARIANT): TemplateApp[] {
   const chosen = new Set<string>();
   for (const id of ids) {
     if (typeof id !== 'string' || !SELECTABLE_APP_IDS.includes(id)) throw new ProfileError('bad-input', 'Выбрана неизвестная программа. Обновите окно и выберите заново.');
     chosen.add(id);
   }
-  return TEMPLATE_APPS.filter((app) => app.always || chosen.has(app.id));
+  return TEMPLATE_APPS.filter((app) => (app.always && variant === 'lite') || chosen.has(app.id));
 }
 
 /** Каталог для окна: группы, наборы и выбираемые программы (без адресов и хешей). */

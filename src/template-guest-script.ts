@@ -1,5 +1,6 @@
 import { CURSORS_DIR_NAME, TEMPLATE_APPS_LAYOUT_NAME, TEMPLATE_SETUP_LOG_NAME } from './constants.ts';
 import { desktopShortcutsOf, TEMPLATE_APPS, type TemplateApp } from './template-apps.ts';
+import { DEFAULT_TEMPLATE_VARIANT, type TemplateVariant } from './windows-choice.ts';
 
 /**
  * Скрипт PowerShell, который шаблон запускает с ISO «приложения»: ставит программы, делает Firefox браузером по умолчанию,
@@ -214,14 +215,18 @@ export interface GuestScriptOptions {
   /** Курсоры: файлы (лежат на ISO в папке cursors) и роли реестра; нет — стандартные. */
   cursors?: { files: readonly string[]; roles: ReadonlyArray<{ role: string; file: string }> };
   apps?: readonly TemplateApp[];
+  /** lite (по умолчанию) — облегчение и внешний вид; original — только обязательное: программы, ярлыки программ и отчёт. */
+  variant?: TemplateVariant;
 }
 
 export function buildGuestSetupScript(options: GuestScriptOptions = {}): string {
   const apps = options.apps ?? TEMPLATE_APPS;
+  const lite = (options.variant ?? DEFAULT_TEMPLATE_VARIANT) === 'lite';
   const hive = DEFAULT_USER_VALUES.map((v) => `  @{ Key=${q(v.key)}; Name=${q(v.name)}; Type=${q(v.type)}; Data=${q(v.data)} }`).join('\n');
   const htmlIds = HTML_ASSOCIATIONS.map(q).join(',');
   const urlIds = URL_ASSOCIATIONS.map(q).join(',');
-  const wallpaper = options.wallpaperName
+  // Обои и курсоры — внешний вид: в «оригинальной» не применяются, даже если файлы лежат в папке данных.
+  const wallpaper = lite && options.wallpaperName
     ? [
       `$wall = Join-Path $here ${q(options.wallpaperName)}`,
       'if (Test-Path -LiteralPath $wall) {',
@@ -271,7 +276,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
       '} else { Log \'wallpaper file missing on apps disk\'; $failed += \'wallpaper\' }',
     ].join('\r\n')
     : "Log 'no custom wallpaper'";
-  const cursors = options.cursors
+  const cursors = lite && options.cursors
     ? [
       `$cdir = Join-Path $here ${q(CURSORS_DIR_NAME)}`,
       `$cguest = Expand ${q(CURSORS_GUEST_DIR)}`,
@@ -319,11 +324,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     '$apps = @(',
     apps.map(appEntry).join(',\n'),
     ')',
-    '$hive = @(',
-    hive,
-    ')',
-    `$runRemoved = @(${DEFAULT_USER_RUN_REMOVED.map(q).join(',')})`,
-    `$desktopKept = @(${desktopShortcutsOf(apps).map(q).join(',')})`,
+    ...(lite ? ['$hive = @(', hive, ')', `$runRemoved = @(${DEFAULT_USER_RUN_REMOVED.map(q).join(',')})`, `$desktopKept = @(${desktopShortcutsOf(apps).map(q).join(',')})`] : []),
     '',
     `Log ${q('apps selected: ' + apps.map((a) => a.id).join(','))}`,
     '# 1. Programs (silent, from the apps disk).',
@@ -381,10 +382,14 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     '  }',
     '  foreach ($place in $places) { MakeLink $place $target ([bool]$a.LinkTarget) $icon }',
     '}',
-    "foreach ($dir in @($pub, (Join-Path $env:SystemDrive 'Users\\Default\\Desktop'))) {",
-    "  Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object { $desktopKept -notcontains $_.BaseName } | Remove-Item -Force",
-    '}',
+    ...(lite ? [
+      "foreach ($dir in @($pub, (Join-Path $env:SystemDrive 'Users\\Default\\Desktop'))) {",
+      "  Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object { $desktopKept -notcontains $_.BaseName } | Remove-Item -Force",
+      '}',
+    ] : []),
     '',
+    // Дальше — облегчение и внешний вид (только «облегчённая»): браузер по умолчанию, политики браузеров, Пуск и панель задач, обои, курсоры, OneDrive.
+    ...(lite ? [
     '# 3. Firefox as the default browser for new users (standard DefaultAppAssociations).',
     "$classes = Get-ChildItem 'HKLM:\\SOFTWARE\\Classes' -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }",
     "$htmlId = $classes | Where-Object { $_ -like 'FirefoxHTML-*' } | Select-Object -First 1",
@@ -435,6 +440,7 @@ export function buildGuestSetupScript(options: GuestScriptOptions = {}): string 
     "if (-not (Test-Path -LiteralPath $od)) { $od = Join-Path $env:SystemRoot 'System32\\OneDriveSetup.exe' }",
     "if (Test-Path -LiteralPath $od) { Start-Process -FilePath $od -ArgumentList '/uninstall' -Wait }",
     '',
+    ] : []),
     '# 6. Report (goes to the host through COM1).',
     '$r = @()',
     "$r += '=== APPX (all users)'; $r += (Get-AppxPackage -AllUsers | ForEach-Object { $_.Name } | Sort-Object -Unique)",

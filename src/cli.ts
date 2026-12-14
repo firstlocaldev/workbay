@@ -10,12 +10,13 @@ import { ProfileService, countryName, type ServiceDeps } from './profile-service
 import type { ProxyProbe } from './proxy-probe.ts';
 import { promptProxy, type ProxyChoice } from './proxy-prompt.ts';
 import { createServiceDeps } from './real-deps.ts';
+import { TEMPLATE_VARIANT_LABELS, type TemplateVariant } from './windows-choice.ts';
 
 export type Command =
   | { kind: 'help' }
   | { kind: 'list' }
   | { kind: 'check'; target: string }
-  | { kind: 'template'; iso: string; apps?: string[] }
+  | { kind: 'template'; iso: string; apps?: string[]; variant?: TemplateVariant }
   | { kind: 'create'; name: string; drive?: string }
   | { kind: 'start'; target: string }
   | { kind: 'stop'; target: string; force: boolean }
@@ -38,6 +39,7 @@ const YES_FLAGS = ['--yes', '-y'];
 const FORCE_FLAGS = ['--force'];
 const DRIVE_FLAG_PREFIX = '--drive=';
 const APPS_FLAG_PREFIX = '--apps=';
+const VARIANT_FLAG_PREFIX = '--variant=';
 const YES_ANSWERS = new Set(['да', 'д', 'y', 'yes']);
 
 const USAGE = [
@@ -45,7 +47,8 @@ const USAGE = [
   '',
   'Команды:',
   '  template <путь к ISO> [--apps=id,id]  один раз: подготовить шаблон Windows 10 из вашего ISO (30–40 минут);',
-  '                          --apps — какие программы поставить (без параметра — набор «Обычный»)',
+  '                          --apps — какие программы поставить (без параметра — набор «Обычный»);',
+  '                          --variant=lite|original — «Облегчённая» (по умолчанию: вырезано лишнее, тёмная тема) или «Оригинальная» (Windows как от Microsoft)',
   '  create <имя> [--drive=D]  создать профиль; прокси спросят по шагам (пароль не виден);',
   '                          --drive=D — на каком диске хранить профиль (без параметра — в папке данных)',
   '                          или возьмут из переменной ' + PROXY_URL_ENV + ' (socks5://логин:пароль@адрес:порт)',
@@ -78,8 +81,9 @@ export function parseCommand(argv: readonly string[]): Command {
   const positional = rest.filter((arg) => !arg.startsWith('-'));
   // Диск — только у create и только в виде --drive=<буква> (значение проверяет служба по списку дисков).
   const appsFlags = name === 'template' ? allFlags.filter((flag) => flag.startsWith(APPS_FLAG_PREFIX)) : [];
+  const variantFlags = name === 'template' ? allFlags.filter((flag) => flag.startsWith(VARIANT_FLAG_PREFIX)) : [];
   const driveFlags = name === 'create' ? allFlags.filter((flag) => flag.startsWith(DRIVE_FLAG_PREFIX)) : [];
-  const flags = allFlags.filter((flag) => !driveFlags.includes(flag) && !appsFlags.includes(flag));
+  const flags = allFlags.filter((flag) => !driveFlags.includes(flag) && !appsFlags.includes(flag) && !variantFlags.includes(flag));
   const unknown = flags.find((flag) => !allowed.includes(flag));
   if (unknown) throw usageError(`Неизвестный параметр «${unknown}».`);
 
@@ -93,7 +97,10 @@ export function parseCommand(argv: readonly string[]): Command {
     if (appsFlags.length > 1) throw usageError('Программы указываются один раз: --apps=id,id.');
     // Незнакомые id отклонит каталог программ при сборке (resolveAppSelection); пустое значение = только системное.
     const apps = appsFlags[0]?.slice(APPS_FLAG_PREFIX.length).split(',').map((id) => id.trim()).filter((id) => id !== '');
-    return { kind: 'template', iso, ...(apps !== undefined ? { apps } : {}) };
+    if (variantFlags.length > 1) throw usageError('Вариант указывается один раз: --variant=lite или --variant=original.');
+    const variant = variantFlags[0]?.slice(VARIANT_FLAG_PREFIX.length);
+    if (variant !== undefined && !Object.hasOwn(TEMPLATE_VARIANT_LABELS, variant)) throw usageError('Вариант Windows: --variant=lite или --variant=original.');
+    return { kind: 'template', iso, ...(apps !== undefined ? { apps } : {}), ...(variant !== undefined ? { variant: variant as TemplateVariant } : {}) };
   }
   if (name === 'create') {
     const [profileName, ...extra] = positional;
@@ -148,7 +155,7 @@ export class ProfileCli {
   private async execute(command: Exclude<Command, { kind: 'help' }>, deps: CliDeps): Promise<void> {
     const service = new ProfileService(deps, this.print);
     switch (command.kind) {
-      case 'template': return service.buildTemplate(command.iso, undefined, command.apps);
+      case 'template': return service.buildTemplate(command.iso, undefined, command.apps, command.variant !== undefined ? { variant: command.variant } : undefined);
       case 'create': return this.create(deps, service, command.name, command.drive);
       case 'list': return this.list(service);
       case 'check': return this.check(service, await service.find(command.target));
