@@ -2,6 +2,7 @@
 import { BASE_BLOCK_SELECTOR, DEFAULT_ATTRIBUTES, DomTranslator } from "./page-i18n-dom.js";
 import { mountToggle } from "./page-i18n-toggle.js";
 import { Translator } from "./page-i18n-text.js";
+const COOKIE_AGE_S = 365 * 24 * 60 * 60;
 const DEFAULT_SOURCE_PATTERN = /[Ѐ-ӿ]/;
 export function createI18n(options) {
     const sourceLang = options.sourceLang ?? 'ru';
@@ -90,6 +91,18 @@ export function createI18n(options) {
         },
     };
     return api;
+}
+/** Память выбора в cookie: она общая для всех портов адреса (у localStorage — своя на каждый порт, и окно на случайном порту забывает язык). */
+export function cookieStorage(doc = document) {
+    return {
+        getItem(key) {
+            const pair = doc.cookie.split('; ').find((item) => item.startsWith(`${key}=`));
+            return pair ? decodeURIComponent(pair.slice(key.length + 1)) : null;
+        },
+        setItem(key, value) {
+            doc.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_AGE_S}; SameSite=Strict`;
+        },
+    };
 }
 function safeLocalStorage() {
     try {

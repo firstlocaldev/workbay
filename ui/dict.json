@@ -57,6 +57,8 @@
   "Не получилось": "Failed",
   "Понятно": "Got it",
   "Не удалось получить список дисков: профиль будет создан в папке данных Workbay.": "Failed to get disk list: profile will be created in the Workbay data folder.",
+  "{letter}: — {freeGb} ГБ свободно ({reason})": "{letter}: — {freeGb} GB free ({reason})",
+  "{letter}: — {freeGb} ГБ свободно": "{letter}: — {freeGb} GB free",
   "{letter}: — {freeGb} ГБ свободно{p3}": "{letter}: — {freeGb} GB free{p3}",
   "Ни на одном диске нет достаточно места: освободите не меньше 60 ГБ.": "No disk has enough space: free at least 60 GB.",
   "{p1} ГБ": "{p1} GB",

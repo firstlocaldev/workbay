@@ -113,3 +113,8 @@ test('язык окна: по системе (русский → ru, иначе 
   assert.match(read('ui/page-i18n.js'), /localStorage/);
   assert.match(html, /data-toggle="#top"/);
 });
+
+test('подпись диска в форме нового профиля переводится и без причины отказа, и с ней', () => {
+  assert.equal(translator.translate('D: — 221 ГБ свободно'), 'D: — 221 GB free');
+  assert.equal(translator.translate('C: — 36 ГБ свободно (нужно не меньше 60 ГБ свободно)'), 'C: — 36 GB free (at least 60 GB of free space is needed)');
+});

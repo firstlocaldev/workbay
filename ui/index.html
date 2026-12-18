@@ -3,25 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
   <title>Workbay</title>
   <link rel="icon" href="/workbay.ico" type="image/x-icon">
   <link rel="stylesheet" href="/shell/tokens.css">
-  <link rel="stylesheet" href="/shell/glass.css">
+  <link rel="stylesheet" href="/shell/cinema.css">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <div class="space" aria-hidden="true"><i class="neb a"></i><i class="neb b"></i><i class="neb c"></i></div>
+  <div class="cn-atm" aria-hidden="true"><i></i></div>
   <div class="shell">
   <header>
-    <div class="pillbar glass">
-      <div class="brand"><img class="logo" src="/workbay.ico" alt="" width="28" height="28"><h1 class="eyebrow wide">Workbay</h1></div>
-      <div class="stats" aria-label="Сводка">
-        <span class="pill"><i id="hs-run-dot" class="d off"></i><b id="hs-run-n">0</b><span>работают</span></span>
-        <span class="pill"><b id="hs-all-n">0</b><span>профилей</span></span>
-        <span class="pill" id="hs-disk" hidden><i class="d vi"></i><span>Диск</span><b id="hs-disk-n"></b><span>ГБ свободно</span></span>
-      </div>
+    <div class="top">
+      <div class="brand"><img class="logo" src="/workbay.ico" alt="" width="22" height="22"><h1>Workbay</h1></div>
       <span class="sp"></span>
       <div id="top"></div>
+    </div>
+    <div class="stats" aria-label="Сводка">
+      <span class="pill"><i id="hs-run-dot" class="d off"></i><b id="hs-run-n">0</b><span>работают</span></span>
+      <span class="pill"><b id="hs-all-n">0</b><span>профилей</span></span>
+      <span class="pill" id="hs-disk" hidden><span>Диск</span><b id="hs-disk-n"></b><span>ГБ свободно</span></span>
     </div>
     <p class="sub">Каждый профиль — отдельная система в виртуальной машине со своим прокси</p>
   </header>
@@ -36,14 +37,14 @@
 
   <main>
     <!-- Нет VirtualBox -->
-    <section id="screen-fatal" class="card glass" hidden>
+    <section id="screen-fatal" class="card" hidden>
       <h2 id="fatal-title">Не удаётся подключить VirtualBox</h2>
       <p id="fatal-text"></p>
       <p id="fatal-hint" class="hint">Установите VirtualBox 7 и откройте Workbay снова.</p>
     </section>
 
     <!-- Нет VirtualBox: предлагаем поставить -->
-    <section id="screen-vbox" class="card glass" hidden>
+    <section id="screen-vbox" class="card" hidden>
       <h2>Нужен VirtualBox</h2>
       <p>Workbay работает на бесплатном VirtualBox от Oracle. Его нет на этом компьютере или он старой версии.</p>
       <p class="hint">Workbay сам скачает и проверит установщик. Windows один раз спросит разрешение: нажмите «Да».</p>
@@ -52,7 +53,7 @@
     </section>
 
     <!-- Нет шаблона Windows: одна кнопка «Начать», остальное в «Настройки» -->
-    <section id="screen-template" class="card glass" hidden>
+    <section id="screen-template" class="card" hidden>
       <h2>Нужна Windows для профилей</h2>
       <p>Делается один раз, около 40 минут.</p>
       <label for="win-language">Язык Windows</label>
@@ -115,7 +116,7 @@
       <p id="empty" class="hint" hidden>Профилей пока нет. Нажмите «Новый профиль».</p>
 
       <!-- Новый профиль -->
-      <form id="new-form" class="card glass" hidden autocomplete="off">
+      <form id="new-form" class="card" hidden autocomplete="off">
         <h2>Новый профиль</h2>
         <label for="f-name">Имя профиля</label>
         <input id="f-name" type="text" maxlength="100" placeholder="Например: Магазин 1" required>
@@ -188,7 +189,7 @@
   </main>
 
   <!-- Добавить готовый образ -->
-  <section id="image-form" class="card glass" hidden>
+  <section id="image-form" class="card" hidden>
     <h2>Добавить образ</h2>
     <p class="hint">Готовая виртуальная машина: файл .ova или .zip с одним .ova. Импорт занимает много минут.</p>
     <label for="image-path">Файл образа</label>
@@ -206,7 +207,7 @@
   </section>
 
   <!-- Ход долгой операции -->
-  <section id="job" class="card glass job" hidden>
+  <section id="job" class="card job" hidden>
     <div class="job-head">
       <span id="job-spinner" class="spinner"></span>
       <strong id="job-title"></strong>
@@ -231,7 +232,7 @@
 
   <!-- Подтверждение -->
   <div id="modal" class="modal" hidden>
-    <div class="card glass dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <h2 id="modal-title"></h2>
       <p id="modal-text"></p>
       <div class="actions">
@@ -253,6 +254,6 @@
   <script src="/summary.js"></script>
   <script src="/job-eta.js"></script>
   <script src="/app.js"></script>
-  <script type="module" src="/page-i18n-boot.js" data-dict="/dict.json" data-toggle="#top" data-default-lang="auto" data-inject-style="false"></script>
+  <script type="module" src="/page-i18n-boot.js" data-dict="/dict.json" data-toggle="#top" data-default-lang="auto" data-storage="cookie" data-inject-style="false"></script>
 </body>
 </html>

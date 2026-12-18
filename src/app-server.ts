@@ -46,6 +46,7 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   // Общая оболочка (npm run sync-shell): токены, стекло, шрифты. Только эти имена.
   '/shell/tokens.css': { file: 'shell/tokens.css', type: 'text/css; charset=utf-8' },
   '/shell/glass.css': { file: 'shell/glass.css', type: 'text/css; charset=utf-8' },
+  '/shell/cinema.css': { file: 'shell/cinema.css', type: 'text/css; charset=utf-8' },
   '/shell/inter-cyrillic.woff2': { file: 'shell/inter-cyrillic.woff2', type: 'font/woff2' },
   '/shell/inter-latin.woff2': { file: 'shell/inter-latin.woff2', type: 'font/woff2' },
   '/shell/exo2-cyrillic.woff2': { file: 'shell/exo2-cyrillic.woff2', type: 'font/woff2' },

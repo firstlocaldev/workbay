@@ -276,7 +276,7 @@ function renderProfiles(state) {
   const box = $('profiles');
   $('empty').hidden = state.profiles.length > 0;
   box.replaceChildren(...state.profiles.map((profile) => {
-    const card = el('div', 'card glass profile ' + profile.state);
+    const card = el('div', 'card profile ' + profile.state);
 
     const info = el('div');
     const title = el('div', 'name');
